@@ -1,0 +1,33 @@
+parameters:
+  - name: releaseDirectory
+    type: string
+  - name: signingServiceConnection
+    type: string
+    default: fastfood-container-signing
+  - name: runOnHost
+    type: boolean
+    default: false
+
+steps:
+  # Branch checks and pipeline authorization on this WIF connection are mandatory.
+  # YAML conditions alone are not a security boundary against editable PR code.
+  - task: AzureCLI@3
+    displayName: 'Sign and immediately verify approved candidate with Notation'
+    ${{ if eq(parameters.runOnHost, true) }}:
+      target: host
+    inputs:
+      connectionType: azureRM
+      allowNoSubscriptions: true
+      azureSubscription: ${{ parameters.signingServiceConnection }}
+      visibleAzLogin: false
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        set -euo pipefail
+        bash '$(Build.SourcesDirectory)/pipelines/scripts/notation.sh' sign \
+          '${{ parameters.releaseDirectory }}/subjects.txt' \
+          '$(Build.SourcesDirectory)/pipelines/signing/trust.json' \
+          '${{ parameters.releaseDirectory }}/signature.json' "$FASTFOOD_SIGNING_KEY_ID"
+        python3 '$(Build.SourcesDirectory)/pipelines/scripts/record-signature.py' '${{ parameters.releaseDirectory }}'
+    env:
+      FASTFOOD_SIGNING_KEY_ID: $(fastfoodSigningKeyId)

@@ -1,50 +1,54 @@
-# Docker Basics Demo
+# Docker basics
 
-## Run the compile application inside a container
+These four labs build the same Finance service while progressively improving
+the image. Run the commands from the repository root. Each script checks liveness,
+readiness and the revenue API under the Finance runtime restrictions.
 
-- Build and create a container 
-  - Run the script [01_CompileAndCopyToContainer/run.sh](01_CompileAndCopyToContainer/run.sh) which uses the [01_CompileAndCopyToContainer/Dockerfile](01_CompileAndCopyToContainer/Dockerfile)
-- Run the container
-  ```
-  docker run -it --rm -p 8080:8080 --name democompileandcopy financeservice-demo-compileandcopy
-  ```
-- Verify that the container is running
-  - Open the URL [http://localhost:8080/healthz](http://localhost:8080/healthz)
-  - Open the URL [http://localhost:8080/api/revenuereport/byyear](http://localhost:8080/healthz)
+## 1. Publish on the host, copy into a runtime image
 
-## Compile and run the application inside the container
+```bash
+bash demos/DockerDemos/01_Basics/01_CompileAndCopyToContainer/run.sh
+```
 
-- Build and create a container 
-  - Run the script [02_BuildAndRunInContainer/run.sh](02_BuildAndRunInContainer/run.sh) which uses the [02_BuildAndRunInContainer/Dockerfile](02_BuildAndRunInContainer/Dockerfile)
-- Run the container
-  ```
-  docker run -it --rm -p 8080:8080 --name demobuildandrun financeservice-demo-buildandrun
-  ```
-- Verify that the container is running
-  - Open the URL [http://localhost:8080/healthz](http://localhost:8080/healthz)
-  - Open the URL [http://localhost:8080/api/revenuereport/byyear](http://localhost:8080/healthz)
+The script selects the SDK from `src/global.json`, restores with `--locked-mode`,
+and publishes with `--no-restore`. Only the published files enter the Docker
+build context. This first exercise requires the SDK on the host.
 
-## Use a multi stage Dockerfile
+## 2. Build inside the container
 
-- Build and create a container 
-  - Run the script [03_Multistage/run.sh](03_Multistage/run.sh) which uses the [03_Multistage/Dockerfile](03_Multistage/Dockerfile)
-- Run the container
-  ```
-  docker run -it --rm -p 8080:8080 --name demomultistage financeservice-demo-multistage
-  ```
-- Verify that the container is running
-  - Open the URL [http://localhost:8080/healthz](http://localhost:8080/healthz)
-  - Open the URL [http://localhost:8080/api/revenuereport/byyear](http://localhost:8080/healthz)
+```bash
+bash demos/DockerDemos/01_Basics/02_BuildAndRunInContainer/run.sh
+```
 
-## Use docker layer image caching for faster builds
+This single-stage image still contains the SDK, build tools and source. Compare
+its size with the multi-stage image below.
 
-- Build and create a container 
-  - Run the script [04_Caching/run.sh](04_Caching/run.sh) which uses the [04_Caching/Dockerfile](04_Caching/Dockerfile)
-  - Run the builds multiple times with various changes and see when the image layer cache hits.
-- Run the container
-  ```
-  docker run -it --rm -p 8080:8080 --name democaching financeservice-demo-caching
-  ```
-- Verify that the container is running
-  - Open the URL [http://localhost:8080/healthz](http://localhost:8080/healthz)
-  - Open the URL [http://localhost:8080/api/revenuereport/byyear](http://localhost:8080/healthz)
+## 3. Multi-stage build
+
+```bash
+bash demos/DockerDemos/01_Basics/03_Multistage/run.sh
+```
+
+Only published output crosses into the ASP.NET runtime stage. The SDK, source,
+NuGet cache, and test tools do not ship in the final image.
+
+## 4. Restore-layer caching
+
+```bash
+bash demos/DockerDemos/01_Basics/04_Caching/run.sh
+```
+
+Project metadata is copied before source, and the restore uses a BuildKit cache
+mount. Run the cache experiment from the repository root.
+
+```bash
+bash demos/DockerDemos/run.sh build
+```
+
+Look for a cached restore and publish on the repeated build. A source-only
+change in a temporary copy reuses restore and reruns publish. The service
+Dockerfile uses the same metadata-first ordering. The separate
+[registry cache walkthrough](../../../docs/delivery/cache.md) covers reuse across builders.
+
+For a foreground run with the runtime flags and individual HTTP requests, see
+[Inspect the running service](../04_Hardening/index.md#inspect-the-running-service).

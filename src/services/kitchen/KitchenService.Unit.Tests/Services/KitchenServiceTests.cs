@@ -6,10 +6,11 @@ using KitchenService.Common.Events;
 using KitchenService.Entities;
 using Microsoft.Extensions.Logging;
 using Moq;
+using System.Text.Json;
 
 namespace KitchenService.Unit.Tests.Services;
 
-public class KitchenServiceTests
+public class KitchenServiceTests : IDisposable
 {
     private readonly Mock<DaprClient> _daprClientMock;
     private readonly IKitchenServiceObservability _observability;
@@ -28,6 +29,8 @@ public class KitchenServiceTests
             _featureManagerMock.Object
         );
     }
+
+    public void Dispose() => _service.Dispose();
 
     [Fact]
     public async Task AddOrder_ValidOrder_AddsOrderAndPublishesEvent()
@@ -269,6 +272,120 @@ public class KitchenServiceTests
     }
 
     [Fact]
+    public async Task PendingReads_RemainStableUntilResponseSerialization()
+    {
+        var orderId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        await _service.AddOrder(orderId, "snapshot", [Tuple.Create(itemId, Guid.NewGuid(), "Burger", 1, (string?)null)]);
+        var orders = await _service.GetPendingOrders();
+        var order = await _service.GetPendingOrder(orderId);
+        var items = await _service.GetPendingItems();
+
+        // Requests can mutate the singleton between the read and MVC serialization.
+        await _service.SetItemAsFinished(itemId);
+        await _service.AddOrder(Guid.NewGuid(), "later", [Tuple.Create(Guid.NewGuid(), Guid.NewGuid(), "Fries", 1, (string?)null)]);
+
+        var serialized = JsonSerializer.Deserialize<KitchenOrder[]>(JsonSerializer.Serialize(orders))!;
+        Assert.Equal(orderId, Assert.Single(serialized).Id);
+        Assert.Equal(KitchenOrderItemState.AwaitingPreparation, Assert.Single(serialized[0].Items).State);
+        Assert.Equal(KitchenOrderItemState.AwaitingPreparation, Assert.Single(order!.Items).State);
+        Assert.Equal(itemId, Assert.Single(items).Id);
+        Assert.Equal(KitchenOrderItemState.AwaitingPreparation, Assert.Single(items).State);
+    }
+
+    [Fact]
+    public async Task ReturnedEntities_CannotMutateSharedOrderState()
+    {
+        var orderId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        var added = await _service.AddOrder(orderId, "original", [Tuple.Create(itemId, Guid.NewGuid(), "Burger", 1, (string?)null)]);
+        added.Items.Clear();
+        added.OrderReference = "changed by caller";
+        var read = await _service.GetPendingOrder(orderId);
+        Assert.NotNull(read);
+        Assert.Equal("original", read.OrderReference);
+        Assert.Single(read.Items).Quantity = 99;
+        var item = Assert.Single(await _service.GetPendingItems());
+        Assert.Equal(1, item.Quantity);
+        item.State = KitchenOrderItemState.Finished;
+        Assert.Single(await _service.GetPendingOrders());
+    }
+
+    [Fact]
+    public async Task ConcurrentDeliveriesAndQueueSerialization_PreserveEveryOrder()
+    {
+        const int writers = 16;
+        const int ordersPerWriter = 16;
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deliveries = Enumerable.Range(0, writers).Select(worker => Task.Run(async () =>
+        {
+            await start.Task;
+            for (var i = 0; i < ordersPerWriter; i++)
+            {
+                await _service.AddOrder(Guid.NewGuid(), $"{worker}-{i}",
+                    [Tuple.Create(Guid.NewGuid(), Guid.NewGuid(), "Burger", 1, (string?)null)]);
+                await Task.Yield();
+            }
+        })).ToArray();
+        var readers = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+        {
+            await start.Task;
+            for (var i = 0; i < 40; i++)
+            {
+                var response = await _service.GetPendingOrders();
+                await Task.Yield();
+                var snapshot = JsonSerializer.Deserialize<KitchenOrder[]>(JsonSerializer.Serialize(response))!;
+                Assert.All(snapshot, order => Assert.Single(order.Items));
+                Assert.Equal(snapshot.Length, snapshot.Select(order => order.Id).Distinct().Count());
+            }
+        })).ToArray();
+        start.SetResult();
+        await Task.WhenAll(deliveries.Concat(readers));
+        Assert.Equal(writers * ordersPerWriter, (await _service.GetPendingOrders()).Count());
+        Assert.Equal(writers * ordersPerWriter, (await _service.GetPendingItems()).Count());
+    }
+
+    [Fact]
+    public async Task ConcurrentItemCompletion_RemovesOrderOnlyAfterAllItemsFinish()
+    {
+        var orderId = Guid.NewGuid();
+        var items = Enumerable.Range(0, 64)
+            .Select(_ => Tuple.Create(Guid.NewGuid(), Guid.NewGuid(), "Burger", 1, (string?)null)).ToArray();
+        await _service.AddOrder(orderId, "finish", items);
+        var snapshot = await _service.GetPendingOrder(orderId);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completions = items.Select(item => Task.Run(async () =>
+        {
+            await start.Task;
+            return await _service.SetItemAsFinished(item.Item1);
+        })).ToArray();
+        start.SetResult();
+        var finished = await Task.WhenAll(completions);
+        Assert.All(finished, item => Assert.Equal(KitchenOrderItemState.Finished, item.State));
+        Assert.Null(await _service.GetPendingOrder(orderId));
+        Assert.Empty(await _service.GetPendingItems());
+        Assert.All(snapshot!.Items, item => Assert.Equal(KitchenOrderItemState.AwaitingPreparation, item.State));
+    }
+
+    [Fact]
+    public async Task AddOrder_DuplicateOrder_DoesNotBlockSubsequentOperations()
+    {
+        var orderId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        var items = new[] { Tuple.Create(itemId, Guid.NewGuid(), "Burger", 1, (string?)null) };
+        await _service.AddOrder(orderId, "original", items);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.AddOrder(orderId, "duplicate", items));
+
+        // A failed storage operation must not strand subsequent requests waiting for access.
+        var order = await _service.GetPendingOrder(orderId).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.NotNull(order);
+        Assert.Equal("original", order.OrderReference);
+        await _service.SetItemAsFinished(itemId).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Empty(await _service.GetPendingOrders().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task SetItemAsFinished_NonExistingItem_ThrowsInvalidOperationException()
     {
         // Arrange
@@ -276,5 +393,12 @@ public class KitchenServiceTests
 
         // Act & Assert
         await Assert.ThrowsAsync<InvalidOperationException>(() => _service.SetItemAsFinished(nonExistingItemId));
+
+        var itemId = Guid.NewGuid();
+        await _service.AddOrder(Guid.NewGuid(), "after failure",
+            [Tuple.Create(itemId, Guid.NewGuid(), "Burger", 1, (string?)null)])
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await _service.SetItemAsFinished(itemId).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Empty(await _service.GetPendingItems().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
     }
 }

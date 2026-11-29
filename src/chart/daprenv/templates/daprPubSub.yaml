@@ -3,19 +3,38 @@ kind: Component
 metadata:
   name: pubsub
 spec:
-  type: pubsub.redis
+  type: pubsub.{{ .Values.pubsub.type }}
   version: v1
   metadata:
+  {{- if eq .Values.pubsub.type "rabbitmq" }}
+  - name: host
+    secretKeyRef:
+      name: {{ .Values.pubsub.rabbitmqSecret | quote }}
+      key: {{ .Values.pubsub.rabbitmqSecretKey | quote }}
+  - name: durable
+    value: "true"
+  - name: deletedWhenUnused
+    value: "false"
+  - name: autoAck
+    value: "false"
+  - name: reconnectWait
+    value: "0"
+  - name: concurrency
+    value: parallel
+  {{- else }}
   - name: redisHost
     value: {{ .Values.dapr.redisHost | quote }}
   - name: redisPassword
     secretKeyRef:
-      name: {{ template "daprenv.fullname" . }}-dapr-secrets
-      key: redis-password
+      name: {{ .Values.dapr.existingRedisSecret | default (printf "%s-dapr-secrets" (include "daprenv.fullname" .)) }}
+      key: {{ .Values.dapr.existingRedisSecretKey | quote }}
   - name: redisDB
-    value: {{ .Values.dapr.redisDB | default 0  | quote }}
+    value: {{ .Values.dapr.redisDB | default 0 | quote }}
+  - name: consumerID
+    value: "{namespace}"
   - name: maxLenApprox
-    value: {{ .Values.dapr.maxLenApprox | default 100  | quote }}
+    value: {{ .Values.dapr.maxLenApprox | default 100 | quote }}
+  {{- end }}
 
 scopes:
   - orderservice

@@ -1,3 +1,5 @@
+> Historical record of the initial migration. For the current implementation and setup, see [the Better Together guide](pipelines/README.md).
+
 # Azure Pipelines GitHub Migration - Implementation Summary
 
 ## Overview

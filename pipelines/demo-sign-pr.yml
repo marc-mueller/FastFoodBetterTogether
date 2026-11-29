@@ -1,0 +1,92 @@
+# Run this pipeline from protected main after reviewing the separate PR CI run.
+# It does not execute PR code, rebuild images, change tags, or deploy workloads.
+name: demo-sign-pr-$(Date:yyyyMMdd)$(Rev:.r)
+trigger: none
+pr: none
+parameters:
+  - name: service
+    type: string
+    default: orderservice
+    values: [orderservice, kitchenservice, financeservice, frontendcustomerorderstatus, frontendkitchenmonitor, frontendselfservicepos]
+  - name: candidateRunId
+    displayName: Successful PR CI run ID to review and sign
+    type: string
+    default: '0'
+variables:
+  - template: config/var-signing-aksdemo.yml
+pool:
+  vmImage: ubuntu-24.04
+stages:
+  - stage: ApprovedPrSigningDemo
+    displayName: Approve and verify isolated PR signing demonstration
+    jobs:
+      - job: Sign
+        timeoutInMinutes: 60
+        steps:
+          - checkout: self
+            clean: true
+            persistCredentials: false
+          - task: UseDotNet@2
+            inputs:
+              useGlobalJson: true
+          - bash: |
+              set -euo pipefail
+              python3 pipelines/scripts/pr-signing-demo.py prepare \
+                --service "$FASTFOOD_SERVICE" --run "$FASTFOOD_CANDIDATE_RUN" \
+                --producer '$(Agent.TempDirectory)/fastfood-pr-producer.json'
+            displayName: Validate successful PR producer using trusted code
+            env:
+              SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+              FASTFOOD_SERVICE: ${{ parameters.service }}
+              FASTFOOD_CANDIDATE_RUN: ${{ parameters.candidateRunId }}
+          - task: DownloadPipelineArtifact@2
+            inputs:
+              buildType: specific
+              project: $(System.TeamProjectId)
+              definition: $(candidatePipelineId)
+              buildVersionToDownload: specific
+              buildId: ${{ parameters.candidateRunId }}
+              targetPath: $(Pipeline.Workspace)/pr-candidate
+          - task: Docker@2
+            inputs:
+              command: login
+              containerRegistry: fastfood-pr-demo-publisher
+          - bash: |
+              set -euo pipefail
+              dotnet build src/build/Evidence/Evidence.csproj --configuration Release
+              python3 pipelines/scripts/install-tools.py '$(Agent.TempDirectory)/fastfood-tools' oras trivy
+              export PATH='$(Agent.TempDirectory)/fastfood-tools':"$PATH"
+              python3 pipelines/scripts/pr-signing-demo.py verify \
+                --producer '$(Agent.TempDirectory)/fastfood-pr-producer.json' \
+                --artifacts '$(Pipeline.Workspace)/pr-candidate'
+            displayName: Revalidate tests, registry attestations and current vulnerability scan
+          - task: AzureCLI@3
+            displayName: Sign with separately approved PR demo identity and verify strict trust
+            inputs:
+              connectionType: azureRM
+              allowNoSubscriptions: true
+              azureSubscription: fastfood-pr-demo-signing
+              visibleAzLogin: false
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                while IFS= read -r FASTFOOD_IMAGE; do
+                  FASTFOOD_RELEASE='$(Pipeline.Workspace)/pr-candidate/release-evidence/'"$FASTFOOD_IMAGE"
+                  bash pipelines/scripts/notation.sh sign "$FASTFOOD_RELEASE/subjects.txt" \
+                    pipelines/signing/pr-demo-trust.json "$FASTFOOD_RELEASE/signature.json" "$FASTFOOD_KEY_ID"
+                  python3 pipelines/scripts/record-signature.py "$FASTFOOD_RELEASE"
+                done < '$(Pipeline.Workspace)/pr-candidate/signing-images.txt'
+            env:
+              FASTFOOD_KEY_ID: $(fastfoodPrDemoSigningKeyId)
+          - task: PublishPipelineArtifact@1
+            condition: succeededOrFailed()
+            displayName: Publish PR demo release evidence, including failed scans
+            inputs:
+              targetPath: $(Pipeline.Workspace)/pr-candidate/release-evidence
+              artifact: pr-signing-demo-evidence
+          - task: Docker@2
+            condition: always()
+            inputs:
+              command: logout
+              containerRegistry: fastfood-pr-demo-publisher

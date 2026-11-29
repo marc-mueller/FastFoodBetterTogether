@@ -1,0 +1,16 @@
+{
+  "subscription": "82d445a5-0bf3-454a-804b-2fd0286650c2",
+  "tenant": "eae84aff-29e1-48bc-8daa-57ecbca66884",
+  "resourceGroup": "aksDemo",
+  "location": "westeurope",
+  "vault": "ff-aksdemo-sign-82d445a5",
+  "firewallDefault": "Allow",
+  "registry": "4taksdemoacr",
+  "organization": "https://dev.azure.com/4tecture-demo",
+  "project": "k8sDemo",
+  "projectId": "fb52b2fc-2e7a-49d6-9a4b-1eda1ea61da9",
+  "signers": [
+    {"name": "fastfood-container-signing", "policy": "certificate-policy.json", "certificate": "fastfood-signing.pem"},
+    {"name": "fastfood-pr-demo-signing", "policy": "pr-demo-certificate-policy.json", "certificate": "fastfood-pr-demo-signing.pem"}
+  ]
+}

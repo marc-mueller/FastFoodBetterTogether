@@ -1,0 +1,68 @@
+images:
+  sbom: docker/buildkit-syft-scanner:1.9.0@sha256:e930c2697be77cb7271d316ecfa78768b5eac73de3b16018ed38eb0ea0b5a7cb
+  redis: redis:8.10.3
+  rabbitmq: rabbitmq:4.4.0-management
+  otel-collector: otel/opentelemetry-collector-contrib:0.165.0
+  prometheus: quay.io/prometheus/prometheus:v3.16.0
+  loki: grafana/loki:3.7.10
+  tempo: grafana/tempo:3.1.1
+  grafana: grafana/grafana:13.3.1
+  sql: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04
+grafanaUrl: https://grafana.fastfood.test
+sql:
+  enabled: false
+resources:
+  redis:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: '1'
+      memory: 256Mi
+  rabbitmq:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: '1'
+      memory: 512Mi
+  otel-collector:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: '1'
+      memory: 256Mi
+  tempo:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: '1'
+      memory: 512Mi
+  loki:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: '1'
+      memory: 512Mi
+  prometheus:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: '1'
+      memory: 512Mi
+  grafana:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: '1'
+      memory: 384Mi
+retention:
+  prometheusTime: 6h
+  prometheusSize: 1GB
+  traces: 1h
+  logs: 24h

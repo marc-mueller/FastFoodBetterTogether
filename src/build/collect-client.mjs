@@ -1,0 +1,13 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+const [id, run] = process.argv.slice(2);
+if (!id || !run) throw new Error('Expected suite identity and run ID');
+const directory = `/testresults/${id}`;
+rmSync(directory, { recursive: true, force: true });
+mkdirSync(directory, { recursive: true });
+const started = new Date().toISOString();
+const lint = spawnSync('npm', ['run', 'lint'], { encoding: 'utf8' });
+const test = spawnSync('npm', ['test', '--', '--reporter=json', `--outputFile=${directory}/results.json`], { encoding: 'utf8' });
+writeFileSync(`${directory}/test.log`, `LINT\n${lint.stdout}\n${lint.stderr}\nTEST\n${test.stdout}\n${test.stderr}`);
+writeFileSync(`${directory}/status.json`, JSON.stringify({ id, run, started, completed: new Date().toISOString(), lintExitCode: lint.status ?? 127, exitCode: test.status ?? 127 }));
+console.log(`${id}: lint=${lint.status}, tests=${test.status}; evidence collected`);

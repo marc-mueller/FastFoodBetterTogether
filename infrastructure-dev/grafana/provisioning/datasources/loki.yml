@@ -14,13 +14,13 @@ datasources:
         - name: 'TraceID'
           matcherRegex: 'trace_id' 
           matcherType: label
-          datasourceUid: jaeger-traces
+          datasourceUid: tempo-traces
           url: '$${__value.raw}'
           urlDisplayLabel: 'View Trace'
         # Fallback for any logs still using the old pattern in the log line
         - name: 'TraceID-Legacy'
           type: 'regex'
           matcherRegex: '"traceid":"(\w+)"'
-          datasourceUid: jaeger-traces
+          datasourceUid: tempo-traces
           url: "$${__value.raw}"
           urlDisplayLabel: 'View Trace'

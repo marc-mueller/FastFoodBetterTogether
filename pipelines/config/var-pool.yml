@@ -1,7 +1,8 @@
 variables:
   - name: poolMode
-    #value: 'HostedAgent' 
-    value: 'CustomPool' 
+    # FastFood PR and trusted jobs must not share DemoMDP's seven-day stateful
+    # workers or its ambient managed identity. Hosted jobs are disposable.
+    value: 'HostedAgent'
   - name: buildPoolName
     value: 'DemoMDP'
   - name: releasePoolDevTestName
@@ -9,4 +10,4 @@ variables:
   - name: releasePoolProdName
     value: 'DemoMDP'
   - name: poolVmImage
-    value: 'ubuntu-latest'
+    value: 'ubuntu-24.04'

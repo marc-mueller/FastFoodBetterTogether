@@ -1,0 +1,12 @@
+{
+  "issuerParameters": { "name": "Self" },
+  "keyProperties": { "exportable": false, "keySize": 2048, "keyType": "RSA", "reuseKey": false },
+  "secretProperties": { "contentType": "application/x-pem-file" },
+  "x509CertificateProperties": {
+    "subject": "CN=FastFood Container Signing,O=FastFood Demo,ST=Zurich,C=CH",
+    "ekus": ["1.3.6.1.5.5.7.3.3"],
+    "keyUsage": ["digitalSignature"],
+    "validityInMonths": 12
+  },
+  "lifetimeActions": [{ "trigger": { "daysBeforeExpiry": 60 }, "action": { "actionType": "EmailContacts" } }]
+}

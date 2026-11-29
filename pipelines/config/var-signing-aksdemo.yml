@@ -1,0 +1,6 @@
+# Public versioned key identifiers; private keys never leave Key Vault.
+variables:
+  - name: fastfoodSigningKeyId
+    value: https://ff-aksdemo-sign-82d445a5.vault.azure.net/keys/fastfood-container-signing/e6894effaa2442b4a6f678d8c3281b9e
+  - name: fastfoodPrDemoSigningKeyId
+    value: https://ff-aksdemo-sign-82d445a5.vault.azure.net/keys/fastfood-pr-demo-signing/c9f948ab3c9149299e275e65a9b48b73

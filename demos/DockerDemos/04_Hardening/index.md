@@ -1,48 +1,52 @@
-# Container hardening demo
+# Run Finance with its runtime restrictions
 
-## Non-root user with limited permissions
+From the repository root, run Finance first on the full ASP.NET runtime and
+then on the chiseled-extra runtime used by the deployed service.
 
-- Build and create a container 
-  - Run the script [BaseImage/run.sh](BaseImage/run.sh) which uses the [BaseImage/Dockerfile](BaseImage/Dockerfile)
-- Run the container
-  ```
-  docker run -it --rm -p 8080:8080 --name demohardening financeservice-demo-hardening
-  ```
-- Verify that the container is running
-  - Open the URL [http://localhost:8080/healthz](http://localhost:8080/healthz)
-  - Open the URL [http://localhost:8080/api/revenuereport](http://localhost:8080/healthz)
+```bash
+bash demos/DockerDemos/04_Hardening/BaseImage/run.sh
+bash demos/DockerDemos/run.sh runtime
+```
 
-## Using a chiseled image
+The second command runs the [chiseled lab](Chiseled/run.sh) and saves the HTTP
+responses and Docker inspection output under `artifacts/docker-demos/`.
+Both images use the .NET image's `$APP_UID`. The full image includes a shell;
+the chiseled image omits it. Both scripts apply the same Docker runtime flags.
 
-- Build and create a container 
-  - Run the script [Chiseled/run.sh](Chiseled/run.sh) which uses the [Chiseled/Dockerfile](Chiseled/Dockerfile)
-- Run the container
-  ```
-  docker run -it --rm -p 8080:8080 --name demochiseled financeservice-demo-hardening-chiseled
-  ```
-- Verify that the container is running
-  - Open the URL [http://localhost:8080/healthz](http://localhost:8080/healthz)
-  - Open the URL [http://localhost:8080/api/revenuereport](http://localhost:8080/healthz)
+| What to inspect | Expected result |
+| --- | --- |
+| Image user and privileges | Non-root UID, all Linux capabilities dropped, `no-new-privileges` enabled |
+| Filesystem | Read-only root with a writable, size-limited tmpfs at `/tmp` |
+| Resource limits | 512 MiB memory and half a CPU, matching the Finance chart limits |
+| `/health/live` | The application can respond independently of its dependencies |
+| `/health/ready` | The enabled readiness checks pass |
+| `/api/revenuereport/ByYear/2025` | The controller returns five generated CHF revenue entries for 2025 |
 
-## Explanation of Hardening and Image Differences
+The standalone lab sets `FeatureManagement__UseInMemoryDatabase=true` and
+`HealthChecks__CheckDapr=false`. The revenue endpoint generates demo data on
+each request. Compose starts SQL Server and a Dapr sidecar. With the Dapr
+check enabled, readiness depends on the sidecar's outbound health endpoint.
+Kubernetes uses the separate live and ready URLs and specifies the
+`RuntimeDefault` seccomp profile. Compare the [Compose service](../../../src/docker-compose.yml)
+and [Finance chart defaults](../../../src/services/finance/FinanceService/chart/financeservice/values.yaml).
 
-### Hardened Base Image
-- Additional Security Steps:
-  The hardened base image starts with the official .NET ASP.NET runtime image and then applies extra Dockerfile steps to improve security. For example, the build stage adjusts file permissions (directories set to 755 and files set to 644) to reduce the risk of unauthorized modifications.
-- Non-root Execution:
-  The base image demo includes setting up a non‑root user or running the container with limited permissions, which minimizes the impact in case of a container breach.
-- Flexibility:
-  Since this image might include additional tools (like shells or package managers) for troubleshooting, it provides a good balance between security and operational flexibility during development or debugging.
+## Inspect the running service
 
-### Chiseled Image
-- Distroless Approach:
-  The chiseled image is a distroless variant designed by Microsoft. It includes only the essential libraries and runtime components needed to run your ASP.NET Core application.
--  Enhanced Security by Default:
-  Chiseled images run as a non‑root user out-of-the-box and intentionally omit unnecessary components such as shells or package managers. This greatly reduces the attack surface and minimizes potential vulnerabilities.
-- Minimal Footprint:
-  Due to the removal of extraneous packages, the chiseled image has a smaller size and faster startup time, which is ideal for production environments where security and performance are critical.
+After building the chiseled image above, run it in the foreground. This example
+uses loopback port 18087 so you can call the service from a second terminal.
 
-### Summary
-Both approaches enhance container security, but they serve slightly different purposes:
-- Hardened Base Image: Offers additional hardening on top of a standard runtime image and retains some flexibility for debugging.
-- Chiseled Image: Provides a highly secure, minimalistic environment that is optimized for production use and minimizes potential attack vectors.
+```bash
+docker run --rm --publish 127.0.0.1:18087:8080 \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m \
+  --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 0.5 \
+  --env FeatureManagement__UseInMemoryDatabase=true \
+  --env HealthChecks__CheckDapr=false financeservice-demo-hardening-chiseled
+```
+
+```bash
+curl -fsS http://127.0.0.1:18087/health/live
+curl -fsS http://127.0.0.1:18087/health/ready
+curl -fsS http://127.0.0.1:18087/api/revenuereport/ByYear/2025
+```
+
+Press Ctrl-C in the first terminal to stop the container.

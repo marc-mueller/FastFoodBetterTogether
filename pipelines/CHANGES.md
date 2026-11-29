@@ -1,3 +1,5 @@
+> Historical record of the initial migration. For the current implementation and setup, see [the Better Together guide](README.md).
+
 # Migration Changes Summary
 
 This document provides a quick reference of what changed during the Azure Repos to GitHub migration.

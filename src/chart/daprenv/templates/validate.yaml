@@ -1,0 +1,13 @@
+{{- if and .Values.dapr.existingRedisSecret .Values.dapr.redisPassword -}}
+{{- fail "dapr.existingRedisSecret conflicts with redisPassword" -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-zA-Z0-9._-]+$" .Values.dapr.existingRedisSecretKey) -}}
+{{- fail "dapr.existingRedisSecretKey is required" -}}
+{{- end -}}
+{{- if and (not .Values.dapr.existingRedisSecret) (not .Values.dapr.createRedisSecret) -}}
+{{- fail "Set dapr.existingRedisSecret or enable dapr.createRedisSecret" -}}
+{{- end -}}
+{{/* Existing Secret takes precedence over the legacy createRedisSecret=true default. No resource is created or adopted. */}}
+{{- if not (has .Values.pubsub.type (list "redis" "rabbitmq")) -}}
+{{- fail "pubsub.type must be redis or rabbitmq" -}}
+{{- end -}}

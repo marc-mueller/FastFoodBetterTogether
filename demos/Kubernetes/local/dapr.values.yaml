@@ -1,0 +1,50 @@
+global:
+  ha:
+    enabled: false
+  registry: ghcr.io/dapr
+  tag: 1.19.1
+  imagePullPolicy: IfNotPresent
+dapr_scheduler:
+  cluster:
+    storageSize: 1Gi
+  etcdSpaceQuota: 512Mi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+dapr_sidecar_injector:
+  sidecarDropALLCapabilities: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+dapr_operator:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+dapr_sentry:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+dapr_placement:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi

@@ -1,5 +1,5 @@
 # Use the official ASP.NET Core runtime as a parent image
-FROM mcr.microsoft.com/dotnet/sdk:9.0.300 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.100 AS build
 
 # Expose port 8080 for the application
 EXPOSE 8080
@@ -11,16 +11,17 @@ WORKDIR /src
 COPY . .
 
 # Build the FinanceService project in Release mode and output the build results to /app/build.
-RUN dotnet restore "FinanceService/FinanceService.csproj"
-RUN dotnet build "FinanceService/FinanceService.csproj" -c Release
-RUN dotnet publish "FinanceService/FinanceService.csproj" -c Release -o /app/publish
+RUN dotnet restore "services/finance/FinanceService/FinanceService.csproj" --locked-mode
+RUN dotnet publish "services/finance/FinanceService/FinanceService.csproj" -c Release -o /app/publish --no-restore
 
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0.3 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.0-resolute-chiseled-extra AS base
 
 WORKDIR /app
 
 COPY --from=build /app/publish .
+EXPOSE 8080
+USER $APP_UID
 
 # Define the entry point for the container
 ENTRYPOINT ["dotnet", "FinanceService.dll"]

@@ -1,200 +1,133 @@
-# Azure Pipelines - GitHub Migration
+# FastFood Better Together pipelines
 
-This directory contains Azure Pipelines YAML files that have been migrated to work with GitHub as the source repository.
+This repository keeps application code and pull requests in GitHub, work items in
+Azure Boards, and builds/releases in Azure Pipelines. The application, local demos,
+container delivery tooling, and charts were synchronized from the original
+FastFood repository's committed `main` at **63d0b71**. Uncommitted changes in that
+repository were not included.
 
-## 📚 Documentation
+## Developer workflow
 
-Start here based on your needs:
+1. Create an Azure Boards work item with a meaningful description, then create a
+   GitHub branch for the change.
+2. Open a GitHub PR targeting `main` or `release/*`. Put `AB#123` in the PR
+   description (using the real ID), or `Fixes AB#123` to complete it on merge.
+3. Azure Pipelines builds affected services. Shared code, SDK, test, and pipeline
+   changes trigger the relevant builds too. GitHub runs CodeQL and Dependabot.
+4. `pr-initialize` creates the baseline `pr-<number>` environment and posts its
+   three frontend URLs to the GitHub PR. Successful service CI runs trigger CD,
+   deploy the candidate image digests, and run the Playwright system tests.
+5. GitHub receives service-specific security and deployment statuses. Status
+   reporting resolves the tested merge commit's head parent and skips stale runs
+   after a new PR push. PR build versions use the PR number and Azure build ID;
+   rebases and force-pushes cannot reuse versions based on commit count.
+6. Merging builds and deploys `main` through staging and production. Closing or
+   merging a PR triggers cleanup of its namespace, Finance SQL database, and both
+   managed identities. Cleanup confirms the PR is closed using the GitHub API.
 
-### For Quick Setup
-- **[QUICK-START.md](QUICK-START.md)** - Step-by-step setup instructions (5 minutes)
+Azure Boards references are checked against the current Azure DevOps project via
+its work-item REST API. Missing references, inaccessible items, and empty
+(including empty HTML) descriptions fail the check. The GitHub PR description is
+the linking contract; title-only references and links added solely from Boards
+are not inputs to this check. Editing the GitHub PR description triggers a fresh
+check through the webhook below. After editing only a work item's description in
+Boards, rerun `pr-workitemcheck` with its `pullRequestNumber` parameter.
 
-### For Understanding the Migration
-- **[GITHUB-MIGRATION.md](GITHUB-MIGRATION.md)** - Complete technical migration guide
-- **[CHANGES.md](CHANGES.md)** - What changed and why
+## One-time setup or upgrade
 
-### For Implementation Details
-- **[IMPLEMENTATION-SUMMARY.md](../IMPLEMENTATION-SUMMARY.md)** - Comprehensive implementation summary
+Repository changes do not provision or modify your GitHub/Azure accounts.
+Existing pipeline definitions continue to use their YAML paths. Review the
+following configuration before the first cloud run:
 
-## 🚀 Quick Start (TL;DR)
+- Install/authorize the **Azure Pipelines** GitHub app for this repository and
+  connect the repository to this project's **Azure Boards** GitHub integration.
+- Keep the custom [`GetGitHubToken@1` extension](../azure-devops-extension/README.md)
+  installed. The feedback service connection is `marc-mueller`, configured in
+  `config/var-commonvariables.yml`. It needs repository/PR read access, commit
+  status writes, and PR comment writes. Branch-protection setup additionally
+  needs repository administration permission. Missing tokens fail the task.
+- Give the pipeline build identity access to read work items in the Boards
+  project. `System.AccessToken` is used only for Azure DevOps, never for GitHub.
+- Review the inherited agent pools, `fastfood-releasesecrets` variable group,
+  Kubernetes connection, registry identities, and signing configuration in
+  [`docs/delivery/aksdemo-setup.md`](../docs/delivery/aksdemo-setup.md). That document
+  records setup for the original repository; authorize this repository's
+  pipelines separately. Build containers use `fastfood-registry-reader`; PR
+  publishers use `fastfood-pr-publisher`; trusted builds use
+  `fastfood-build-publisher`. Worker-image publication keeps `4taksDemoAcr`.
+- Rebuild **both** worker images using
+  `infrastructure/BuildEnvironment/buildanddeploybuildenvimage.yml` for SDK
+  `11.0.100`, including the matching Playwright worker. Run each main CI pipeline
+  to seed current chart, image metadata, and system-test artifacts before PRs.
+- Use `setup-pipelines.yml` for missing definitions, including `sec-nightly`,
+  `demo-sign-pr`, and `setup-github-branchprotection`. It defaults to GitHub and
+  preserves the existing pipeline-creation service connection ID; change that
+  parameter if your connection differs. Retire the old `pr-securityscan`
+  definition: service CI now performs these scans. `setup-branchpolicies.yml`
+  only points users to the GitHub setup; it does not configure Azure Repos.
 
-1. **Install GetGitHubToken Extension**
-   - Build extension from `azure-devops-extension/`
-   - Upload `.vsix` to Azure DevOps organization
-   
-2. **GitHub Service Connection**
-   - Already configured (ID in `config/var-commonvariables.yml`)
+### GitHub PR event webhook
 
-3. **Run Setup Pipelines**
-   ```
-   1. Run: setup-pipelines.yml (uses service connection automatically)
-   2. Run: setup-github-branchprotection.yml
-   ```
+Create an **Incoming Webhook** service connection in Azure DevOps with connection
+name `FastfoodGitHubPREventsConnection` and webhook name `fastfoodGitHubPrEvents`.
+Set a shared secret and HTTP header `X-Hub-Signature`. Authorize it for
+`pr-cleanup` and `pr-workitemcheck`.
 
-4. **Test**
-   - Create a PR in GitHub
-   - Verify pipelines trigger and status checks appear
-   - Close PR to verify cleanup runs
+In GitHub repository Settings → Webhooks, create a webhook with:
 
-## 📁 File Structure
+- URL: `https://dev.azure.com/<organization>/_apis/public/distributedtask/webhooks/fastfoodGitHubPrEvents?api-version=6.0-preview`
+- Content type: `application/json`
+- The same shared secret, and **Pull requests** events.
 
-### CI Pipelines
-Trigger on push to branches and on pull requests:
-- `ci-orderservice.yml`
-- `ci-kitchenservice.yml`
-- `ci-financeservice.yml`
-- `ci-frontendcustomerorderstatus.yml`
-- `ci-frontendkitchenmonitor.yml`
-- `ci-frontendselfservicepos.yml`
-- `ci-targetinfrastructure.yml`
+The YAML filters match `marc-mueller/FastFoodBetterTogether`; update both filters
+if the repository moves. Closed events drive cleanup, while edited/open PR
+events refresh the Boards check. Set each webhook pipeline's default branch to
+`refs/heads/main` so it uses trusted default-branch YAML. Cleanup can also be run
+manually from `main` with `pullRequestNumber`; open PRs are rejected. PR validation
+triggers alone do not deliver close events.
 
-### CD Pipelines
-Trigger when CI builds complete:
-- `cd-orderservice.yml`
-- `cd-kitchenservice.yml`
-- `cd-financeservice.yml`
-- `cd-frontendcustomerorderstatus.yml`
-- `cd-frontendkitchenmonitor.yml`
-- `cd-frontendselfservicepos.yml`
-- `cd-targetinfrastructure.yml`
+### GitHub branch protection and security
 
-### PR Pipelines
-Run on pull requests:
-- `pr-initialize.yml` - Set up PR environment
-- `pr-securityscan.yml` - Security scanning
-- `pr-cleanup.yml` - Clean up PR resources (triggers on PR close)
-- `pr-workitemcheck.yml` - Validate work items (triggers on PR updates)
+Run `setup-github-branchprotection` after reviewing its parameters. By default it
+requires a review and `fastfood-wi-content-check`, which runs for every PR. The
+service CI, security, and deployment statuses are path-filtered; requiring every
+service's status on every PR would block unrelated changes. Add required checks
+appropriate to your repository's rules, using their actual reported context
+names. Service security contexts are `fastfood-security-scan-<service>` and UI
+verification contexts are `pr-deployment-<service>`.
 
-### Setup Pipelines
-One-time or occasional setup:
-- `setup-pipelines.yml` - Create/update all pipelines
-- `setup-branchpolicies.yml` - Configure Azure DevOps build policies
-- `setup-github-branchprotection.yml` - Configure GitHub branch protection
+CodeQL stays in `.github/workflows/codeql.yml` for C# and JavaScript/TypeScript,
+using `build-mode: none`; the .NET build/test gates remain in Azure Pipelines.
+Dependabot configuration is retained. Azure Repos-specific Advanced Security
+CodeQL/dependency/SARIF publication tasks are disabled in the shared Azure
+security template. Trivy, license checks, raw security report artifacts, test
+evidence, SBOM/provenance, digest verification, and image signing remain enabled
+as configured by upstream. Trusted images require signing; ordinary PR images
+remain unsigned in `pr/*`, with the separate approved signing-demo pipeline.
 
-### Supporting Files
+## Local verification
 
-**Templates:**
-- `pullrequest/step-setgithubstatus.yml` - Post status to GitHub (uses GetGitHubToken extension)
-- `pullrequest/step-setprstatus.yml` - Post status to Azure Repos
-- `pullrequest/step-setuniversalstatus.yml` - Auto-detect and post status
+Use Python 3.10+ with the pinned requirements:
 
-**Extension:**
-- `../azure-devops-extension/` - Custom GetGitHubToken task for retrieving tokens from service connections
-
-**Validation:**
-- `validate-github-migration.sh` - Validate migration is correct
-
-**Configuration:**
-- `config/` - Variable templates
-- `build/` - Build job templates
-- `deploy/` - Deployment job templates
-- `test/` - Test step templates
-
-## ✅ Validation
-
-Verify the migration is complete and correct:
-
-```bash
-./validate-github-migration.sh
+```sh
+dotnet restore src/FastFoodDelivery.sln --locked-mode
+dotnet build src/FastFoodDelivery.sln -c Release --no-restore
+dotnet test --test-modules '**/bin/Release/net11.0/*.Unit.Tests.dll' --root-directory src --minimum-expected-tests 1
+dotnet build src/build/Evidence/Evidence.csproj -c Release
+python3 -m venv /tmp/fastfood-tests
+/tmp/fastfood-tests/bin/pip install -r pipelines/scripts/requirements.txt
+/tmp/fastfood-tests/bin/python -m unittest discover -s tests/delivery -v
+PYTHON=/tmp/fastfood-tests/bin/python bash pipelines/validate-github-migration.sh
+helm lint src/chart/fastfood --with-subcharts
+docker compose -f src/docker-compose.yml config --quiet
 ```
 
-Expected output: "✓ All critical checks passed!"
+In each of the three frontend `clientapp` directories, run `npm ci`, `npm test`,
+and `npm run build`. Full PR deployment and browser system tests require the
+configured Azure/GitHub services and a running application.
 
-## 🔧 Key Changes for GitHub
-
-### 1. PR Triggers
-All CI and PR pipelines now include explicit `pr:` sections:
-
-```yaml
-pr:
-  branches:
-    include:
-      - main
-      - release/*
-  paths:
-    include:
-      - src/services/myservice/**
-```
-
-### 2. Repository Type
-`setup-pipelines.yml` supports GitHub:
-
-```yaml
-parameters:
-  - name: repositoryType
-    type: string
-    default: 'github'  # Changed from 'tfsgit'
-```
-
-### 3. Status Reporting
-Universal template auto-detects repository type:
-
-```yaml
-- template: pullrequest/step-setuniversalstatus.yml
-  parameters:
-    contextName: 'my-check'
-    state: 'succeeded'
-    description: 'Check passed'
-```
-
-### 4. Branch Protection
-GitHub branch protection configured via:
-- Pipeline: `setup-github-branchprotection.yml` (automated)
-- Manual: GitHub UI at `Settings → Branches`
-
-## 🔄 Comparison: Azure Repos vs GitHub
-
-| Feature | Azure Repos | GitHub |
-|---------|-------------|--------|
-| PR Triggers | Automatic | Needs `pr:` section |
-| Branch Protection | Azure DevOps | GitHub Settings |
-| Status Updates | PR Status API | Commit Status API |
-| Auto-Detection | `Build.Repository.Provider == 'TfsGit'` | `Build.Repository.Provider == 'GitHub'` |
-
-## 🐛 Troubleshooting
-
-### Pipelines don't trigger on PR
-- Check pipeline has `pr:` section
-- Verify Azure Pipelines GitHub App is installed
-- Check path filters match changed files
-
-### Status checks don't appear
-- Verify `GitHubToken` is configured
-- Check token has `repo:status` scope
-- Ensure using `step-setuniversalstatus.yml`
-
-### Branch protection not working
-- Run `setup-github-branchprotection.yml`
-- Or configure manually in GitHub Settings → Branches
-
-See [GITHUB-MIGRATION.md](GITHUB-MIGRATION.md) for detailed troubleshooting.
-
-## 📞 Support
-
-- **Quick Setup**: [QUICK-START.md](QUICK-START.md)
-- **Technical Details**: [GITHUB-MIGRATION.md](GITHUB-MIGRATION.md)
-- **Changes Reference**: [CHANGES.md](CHANGES.md)
-- **Microsoft Docs**: [Azure Pipelines with GitHub](https://learn.microsoft.com/en-us/azure/devops/pipelines/repos/github)
-
-## ✨ Features
-
-- ✅ Works with both Azure Repos and GitHub (auto-detection)
-- ✅ Backward compatible
-- ✅ Comprehensive documentation
-- ✅ Automated validation
-- ✅ Zero breaking changes
-
-## 🎯 Status
-
-**Migration Status**: ✅ Complete
-
-**Validation**: ✅ All checks passing
-
-**Documentation**: ✅ Complete
-
-**Code Review**: ✅ Addressed
-
----
-
-**Last Updated**: 2025-12-04
-**Migration Version**: 1.0
+Official integration references:
+[GitHub repositories in Azure Pipelines](https://learn.microsoft.com/en-us/azure/devops/pipelines/repos/github),
+[Azure Boards links from GitHub](https://learn.microsoft.com/en-us/azure/devops/boards/github/link-to-from-github),
+[incoming webhook resources](https://learn.microsoft.com/en-us/azure/devops/pipelines/process/resources#webhooks-resource),
+[CodeQL build modes](https://docs.github.com/en/code-security/reference/code-scanning/codeql/build-options-for-compiled-languages).

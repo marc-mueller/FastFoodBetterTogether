@@ -1,0 +1,6 @@
+{
+  "cluster": "fastfood-local", "profile": "full", "database": "in-memory",
+  "domain": "fastfood.test", "http_port": 80, "https_port": 443,
+  "registry_port": 5001, "pubsub": "rabbitmq", "rabbitmq_ui": false,
+  "signature_verification": "off", "cache_repository": "cache"
+}

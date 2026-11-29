@@ -1,0 +1,152 @@
+daprenv:
+  dapr:
+    redisHost: redis.fastfood-data.svc.cluster.local:6379
+    existingRedisSecret: fastfood-redis
+    createRedisSecret: false
+  pubsub:
+    type: rabbitmq
+financeservice:
+  fullnameOverride: financeservice
+  replicaCount: 1
+  ingress:
+    enabled: false
+  serviceAccount:
+    automount: false
+  podAnnotations:
+    dapr.io/config: fastfood-tracing
+  volumes:
+  - name: tmp
+    emptyDir:
+      sizeLimit: 64Mi
+  volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  observability:
+    otlpExporter:
+      endpoint: http://otel-collector.observability.svc.cluster.local:4317
+    samplerType: AlwaysOnSampler
+  database:
+    useInMemoryDatabase: true
+    existingSecret: ''
+  migration:
+    enabled: false
+frontendcustomerorderstatus:
+  fullnameOverride: frontendcustomerorderstatus
+  replicaCount: 1
+  ingress:
+    enabled: false
+  serviceAccount:
+    automount: false
+  podAnnotations:
+    dapr.io/config: fastfood-tracing
+  volumes:
+  - name: tmp
+    emptyDir:
+      sizeLimit: 64Mi
+  volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  observability:
+    otlpExporter:
+      endpoint: http://otel-collector.observability.svc.cluster.local:4317
+    samplerType: AlwaysOnSampler
+frontendkitchenmonitor:
+  fullnameOverride: frontendkitchenmonitor
+  replicaCount: 1
+  ingress:
+    enabled: false
+  serviceAccount:
+    automount: false
+  podAnnotations:
+    dapr.io/config: fastfood-tracing
+  volumes:
+  - name: tmp
+    emptyDir:
+      sizeLimit: 64Mi
+  volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  observability:
+    otlpExporter:
+      endpoint: http://otel-collector.observability.svc.cluster.local:4317
+    samplerType: AlwaysOnSampler
+frontendselfservicepos:
+  fullnameOverride: frontendselfservicepos
+  replicaCount: 1
+  ingress:
+    enabled: false
+  serviceAccount:
+    automount: false
+  podAnnotations:
+    dapr.io/config: fastfood-tracing
+  volumes:
+  - name: tmp
+    emptyDir:
+      sizeLimit: 64Mi
+  volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  observability:
+    otlpExporter:
+      endpoint: http://otel-collector.observability.svc.cluster.local:4317
+    samplerType: AlwaysOnSampler
+kitchenservice:
+  fullnameOverride: kitchenservice
+  replicaCount: 1
+  ingress:
+    enabled: false
+  serviceAccount:
+    automount: false
+  podAnnotations:
+    dapr.io/config: fastfood-tracing
+  volumes:
+  - name: tmp
+    emptyDir:
+      sizeLimit: 64Mi
+  volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  observability:
+    otlpExporter:
+      endpoint: http://otel-collector.observability.svc.cluster.local:4317
+    samplerType: AlwaysOnSampler
+orderservice:
+  fullnameOverride: orderservice
+  replicaCount: 1
+  ingress:
+    enabled: false
+  serviceAccount:
+    automount: false
+  podAnnotations:
+    dapr.io/config: fastfood-tracing
+  volumes:
+  - name: tmp
+    emptyDir:
+      sizeLimit: 64Mi
+  volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  observability:
+    otlpExporter:
+      endpoint: http://otel-collector.observability.svc.cluster.local:4317
+    samplerType: AlwaysOnSampler
+  orderserviceactors:
+    fullnameOverride: orderserviceactors
+    replicaCount: 1
+    ingress:
+      enabled: false
+    serviceAccount:
+      automount: false
+    podAnnotations:
+      dapr.io/config: fastfood-tracing
+    volumes:
+    - name: tmp
+      emptyDir:
+        sizeLimit: 64Mi
+    volumeMounts:
+    - name: tmp
+      mountPath: /tmp
+    observability:
+      otlpExporter:
+        endpoint: http://otel-collector.observability.svc.cluster.local:4317
+      samplerType: AlwaysOnSampler

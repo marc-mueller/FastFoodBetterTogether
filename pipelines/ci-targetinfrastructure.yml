@@ -7,6 +7,7 @@ trigger:
       - release/*
   paths:
     include:
+      - pipelines/**
       - src/chart/daprenv/**
 
 pr:
@@ -16,9 +17,8 @@ pr:
       - release/*
   paths:
     include:
+      - pipelines/**
       - src/chart/daprenv/**
-      - pipelines/ci-targetinfrastructure.yml
-      - pipelines/cd-targetinfrastructure.yml
 
 variables:
   - template: config/var-pool.yml

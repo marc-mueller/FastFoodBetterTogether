@@ -1,0 +1,12 @@
+{{- if and .Values.database.existingSecret (or .Values.database.createSecret .Values.database.connectionString) -}}
+{{- fail "database.existingSecret conflicts with createSecret or connectionString" -}}
+{{- end -}}
+{{- if and (or .Values.database.existingSecret .Values.database.createSecret) (not .Values.database.existingSecretKey) -}}
+{{- fail "database.existingSecretKey is required for Secret mode" -}}
+{{- end -}}
+{{- if and .Values.database.createSecret (not .Values.database.connectionString) -}}
+{{- fail "database.connectionString is required to create a Secret" -}}
+{{- end -}}
+{{- if and .Values.database.useInMemoryDatabase (or .Values.database.createSecret .Values.database.existingSecret .Values.database.connectionString) -}}
+{{- fail "in-memory database conflicts with SQL configuration" -}}
+{{- end -}}

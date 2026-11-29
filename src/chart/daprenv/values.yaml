@@ -2,6 +2,16 @@ dapr:
   redisHost: ""
   redisPassword: ""
   redisDB: 0
+  existingRedisSecret: ""
+  existingRedisSecretKey: redis-password
+  createRedisSecret: true
+
+# Redis remains the AKS/workshop default. The full local demo matches Compose.
+pubsub:
+  type: redis
+  rabbitmqSecret: fastfood-rabbitmq
+  rabbitmqSecretKey: connectionString
 
 demosecret:
+  enabled: false
   samplevalue: "Hello World from k8s"

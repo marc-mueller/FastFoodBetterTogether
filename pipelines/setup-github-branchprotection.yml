@@ -46,25 +46,8 @@ parameters:
 - name: requiredStatusChecks
   type: object
   default:
-    # Generic checks
-    - context: 'fastfood-security-scan'
-    # Service-specific CI checks
-    - context: 'ci-orderservice'
-    - context: 'ci-kitchenservice'
-    - context: 'ci-financeservice'
-    - context: 'ci-frontendcustomerorderstatus'
-    - context: 'ci-frontendkitchenmonitor'
-    - context: 'ci-frontendselfservicepos'
-    
-    # PR environment checks
-    - context: 'pr-deployment-orderservice'
-    - context: 'pr-deployment-kitchenservice'
-    - context: 'pr-deployment-financeservice'
-    - context: 'pr-deployment-frontendcustomerorderstatus'
-    - context: 'pr-deployment-frontendkitchenmonitor'
-    - context: 'pr-deployment-frontendselfservicepos'
-    
-    # Work item check
+    # This check runs on every PR. Service CI/security/deployment checks are
+    # path-filtered; requiring all of them would block unrelated changes.
     - context: 'fastfood-wi-content-check'
 
 - name: githubServiceConnection

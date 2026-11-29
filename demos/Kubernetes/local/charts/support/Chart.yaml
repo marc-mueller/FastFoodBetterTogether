@@ -1,0 +1,4 @@
+apiVersion: v2
+name: fastfood-local-support
+version: 0.1.0
+type: application
