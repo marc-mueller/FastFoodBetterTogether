@@ -1,0 +1,36 @@
+{
+  "kind": "0.31.0",
+  "kubernetes": "1.35.0",
+  "node": "kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f",
+  "charts": {
+    "traefik": {
+      "version": "41.5.0",
+      "url": "https://traefik.github.io/charts/traefik/traefik-41.5.0.tgz",
+      "sha256": "30f8db73182019b2764179d7fc0a7efc9505670204f847ffc3a779bacaae3a1a"
+    },
+    "dapr": {
+      "version": "1.19.1",
+      "url": "https://dapr.github.io/helm-charts/dapr-1.19.1.tgz",
+      "sha256": "8bada4c1eb566953b30a6c0620a308f1720cf6e0c633dcac7b7c0806615d831b"
+    }
+  },
+  "images": {
+    "registry": "registry:3.0.0",
+    "buildkit": "moby/buildkit:v0.27.0",
+    "sbom": "docker/buildkit-syft-scanner:1.9.0@sha256:e930c2697be77cb7271d316ecfa78768b5eac73de3b16018ed38eb0ea0b5a7cb",
+    "redis": "redis:8.10.3",
+    "rabbitmq": "rabbitmq:4.4.0-management",
+    "otel-collector": "otel/opentelemetry-collector-contrib:0.165.0",
+    "prometheus": "quay.io/prometheus/prometheus:v3.16.0",
+    "loki": "grafana/loki:3.7.10",
+    "tempo": "grafana/tempo:3.1.1",
+    "grafana": "grafana/grafana:13.3.1",
+    "sql": "mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04",
+    "probe": "nicolaka/netshoot:v0.14@sha256:7f08c4aff13ff61a35d30e30c5c1ea8396eac6ab4ce19fd02d5a4b3b5d0d09a2",
+    "helm-test": "busybox:1.37.0",
+    "sdk": "mcr.microsoft.com/dotnet/sdk:11.0.100",
+    "aspnet": "mcr.microsoft.com/dotnet/aspnet:11.0.0-resolute-chiseled-extra",
+    "aspnet-full": "mcr.microsoft.com/dotnet/aspnet:11.0.0",
+    "nodejs": "node:26.13.1-bookworm-slim"
+  }
+}

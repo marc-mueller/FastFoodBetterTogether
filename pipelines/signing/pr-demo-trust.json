@@ -1,0 +1,14 @@
+{
+  "identity": "x509.subject: CN=FastFood PR Demo Signing,O=FastFood Demo,ST=Zurich,C=CH",
+  "certificate": "fastfood-pr-demo-signing.pem",
+  "registryScopes": [
+    "4taksdemoacr.azurecr.io/pr/financeservice",
+    "4taksdemoacr.azurecr.io/pr/financeservice-dbdeployment",
+    "4taksdemoacr.azurecr.io/pr/orderservice",
+    "4taksdemoacr.azurecr.io/pr/orderservice-actors",
+    "4taksdemoacr.azurecr.io/pr/kitchenservice",
+    "4taksdemoacr.azurecr.io/pr/frontendselfservicepos",
+    "4taksdemoacr.azurecr.io/pr/frontendkitchenmonitor",
+    "4taksdemoacr.azurecr.io/pr/frontendcustomerorderstatus"
+  ]
+}

@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gateway-system
+  labels:
+    app.kubernetes.io/part-of: fastfood-local
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dapr-system
+  labels:
+    app.kubernetes.io/part-of: fastfood-local
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fastfood
+  labels:
+    app.kubernetes.io/part-of: fastfood-local
+    fastfood.local/gateway-access: 'true'
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fastfood-data
+  labels:
+    app.kubernetes.io/part-of: fastfood-local
+    fastfood.local/gateway-access: 'true'
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    app.kubernetes.io/part-of: fastfood-local
+    fastfood.local/gateway-access: 'true'

@@ -1,0 +1,33 @@
+{{- range $name, $entry := dict "otel-config" (list "config.yaml" "collector.yaml") "tempo-config" (list "tempo.yaml" "tempo.yaml") "loki-config" (list "loki.yaml" "loki.yaml") "prometheus-config" (list "prometheus.yaml" "prometheus.yaml") "grafana-datasources" (list "datasources.yaml" "datasources.yaml") }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: observability
+data:
+  {{ index $entry 0 }}: |
+{{ tpl ($.Files.Get (printf "config/%s" (index $entry 1))) $ | indent 4 }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-provider
+  namespace: observability
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: FastFood
+        type: file
+        options:
+          path: /dashboards
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  namespace: observability
+data:
+{{ (.Files.Glob "dashboards/*.json").AsConfig | indent 2 }}

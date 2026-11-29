@@ -1,0 +1,102 @@
+{
+  "darwin-amd64": {
+    "kind": {
+      "url": "https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-darwin-amd64",
+      "sha256": "a8b3cf77b2ad77aec5bf710d1a2589d9117576132af812885cad41e9dede4d4e"
+    },
+    "kubectl": {
+      "url": "https://dl.k8s.io/release/v1.35.0/bin/darwin/amd64/kubectl",
+      "sha256": "2447cb78911b10a667202b078eeb30541ec78d1280c3682921dc81607e148d96"
+    },
+    "notation": {
+      "url": "https://github.com/notaryproject/notation/releases/download/v1.3.2/notation_1.3.2_darwin_amd64.tar.gz",
+      "sha256": "72fade2ccb0765e2ff26b53c9ca663dd33dc4f2020b2b8493e703a9ccf6174a2",
+      "archive": true
+    },
+    "oras": {
+      "url": "https://github.com/oras-project/oras/releases/download/v1.3.0/oras_1.3.0_darwin_amd64.tar.gz",
+      "sha256": "82c33f7da8430ea7fa7e7bdf7721be0a0d0481e5ccb2472ea438490d5e8641a9",
+      "archive": true
+    },
+    "trivy": {
+      "url": "https://github.com/aquasecurity/trivy/releases/download/v0.73.0/trivy_0.73.0_macOS-64bit.tar.gz",
+      "sha256": "d39d1374dd3e35d48621b82df9b6625fe69f9920cc67d2739ed81bb679f16f51",
+      "archive": true
+    }
+  },
+  "darwin-arm64": {
+    "kind": {
+      "url": "https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-darwin-arm64",
+      "sha256": "88bf554fe9da6311c9f8c2d082613c002911a476f6b5090e9420b35d84e70c5c"
+    },
+    "kubectl": {
+      "url": "https://dl.k8s.io/release/v1.35.0/bin/darwin/arm64/kubectl",
+      "sha256": "cf699c56340dc775230fde4ef84237d27563ea6ef52164c7d078072b586c3918"
+    },
+    "notation": {
+      "url": "https://github.com/notaryproject/notation/releases/download/v1.3.2/notation_1.3.2_darwin_arm64.tar.gz",
+      "sha256": "054bf6e9fb2619390dab9c74e5d6c511bde7609f3a060ee512c6aead2440c214",
+      "archive": true
+    },
+    "oras": {
+      "url": "https://github.com/oras-project/oras/releases/download/v1.3.0/oras_1.3.0_darwin_arm64.tar.gz",
+      "sha256": "e10c6552c02d5a7c7eaf7170d3b6f7f094b675a98a1e0edf4d4478a909447245",
+      "archive": true
+    },
+    "trivy": {
+      "url": "https://github.com/aquasecurity/trivy/releases/download/v0.73.0/trivy_0.73.0_macOS-ARM64.tar.gz",
+      "sha256": "80cc25faaf6378e37701202d0b4f9f43d9e413d198d594ba60fdf559fe44a683",
+      "archive": true
+    }
+  },
+  "linux-amd64": {
+    "kind": {
+      "url": "https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64",
+      "sha256": "eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa"
+    },
+    "kubectl": {
+      "url": "https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl",
+      "sha256": "a2e984a18a0c063279d692533031c1eff93a262afcc0afdc517375432d060989"
+    },
+    "notation": {
+      "url": "https://github.com/notaryproject/notation/releases/download/v1.3.2/notation_1.3.2_linux_amd64.tar.gz",
+      "sha256": "e1a0f060308086bf8020b2d31defb7c5348f133ca0dba6a1a7820ef3cbb6dfe5",
+      "archive": true
+    },
+    "oras": {
+      "url": "https://github.com/oras-project/oras/releases/download/v1.3.0/oras_1.3.0_linux_amd64.tar.gz",
+      "sha256": "6cdc692f929100feb08aa8de584d02f7bcc30ec7d88bc2adc2054d782db57c64",
+      "archive": true
+    },
+    "trivy": {
+      "url": "https://github.com/aquasecurity/trivy/releases/download/v0.73.0/trivy_0.73.0_Linux-64bit.tar.gz",
+      "sha256": "2edd39da482bb4e9831962487b68f68e3928ec3137794757f54d00383d79547b",
+      "archive": true
+    }
+  },
+  "linux-arm64": {
+    "kind": {
+      "url": "https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-arm64",
+      "sha256": "8e1014e87c34901cc422a1445866835d1e666f2a61301c27e722bdeab5a1f7e4"
+    },
+    "kubectl": {
+      "url": "https://dl.k8s.io/release/v1.35.0/bin/linux/arm64/kubectl",
+      "sha256": "58f82f9fe796c375c5c4b8439850b0f3f4d401a52434052f2df46035a8789e25"
+    },
+    "notation": {
+      "url": "https://github.com/notaryproject/notation/releases/download/v1.3.2/notation_1.3.2_linux_arm64.tar.gz",
+      "sha256": "34143c7b816a50104824278080a5cf12bbf855488e003f62e6acf27ed25c423c",
+      "archive": true
+    },
+    "oras": {
+      "url": "https://github.com/oras-project/oras/releases/download/v1.3.0/oras_1.3.0_linux_arm64.tar.gz",
+      "sha256": "7649738b48fde10542bcc8b0e9b460ba83936c75fb5be01ee6d4443764a14352",
+      "archive": true
+    },
+    "trivy": {
+      "url": "https://github.com/aquasecurity/trivy/releases/download/v0.73.0/trivy_0.73.0_Linux-ARM64.tar.gz",
+      "sha256": "13833d97e8a1a5367471c372a173180157f593bece570e20d5d925fef552f5dd",
+      "archive": true
+    }
+  }
+}

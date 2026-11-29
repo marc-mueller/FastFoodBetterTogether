@@ -1,4 +1,10 @@
 name: cd-orderservice
+parameters:
+  - name: signatureVerification
+    type: string
+    # Opt in after provisioning the dedicated signing connection and trust.
+    default: 'off'
+    values: [required, off]
 trigger: none
 pr: none
 resources:
@@ -19,6 +25,9 @@ resources:
   - container: worker
     image: $(azureContainerRegistry)/fastfood-buildenv:$(NetCoreSdkVersion)
     endpoint: 4taksDemoAcr
+  - container: playwright
+    image: $(azureContainerRegistry)/fastfood-buildenv-playwright:$(NetCoreSdkVersion)
+    endpoint: 4taksDemoAcr
 
 variables:
   - template: config/var-pool.yml
@@ -28,7 +37,7 @@ variables:
 
 stages:
   - stage: Staging
-    condition: and(succeeded(), eq(variables['Build.SourceBranchName'], 'main'))
+    condition: and(succeeded(), eq(variables['resources.pipeline.CIBuild.sourceBranch'], 'refs/heads/main'))
     variables:
       - name: stagename
         value: staging
@@ -40,6 +49,7 @@ stages:
           container: worker
           environment: 'fastfood-$(stagename)'
           namespace: '$(namespace)'
+          signatureVerification: ${{ parameters.signatureVerification }}
           valuesFile: '$(helmChartArtifactValuesFileDownloadPath)'
           artifactName: '$(pipelineArtifactName)'
           chartPackage: '$(helmChartArtifactDownloadPath)'
@@ -54,7 +64,7 @@ stages:
 
   - stage: Production
     dependsOn: Staging
-    condition: and(succeeded(), eq(variables['Build.SourceBranchName'], 'main'))
+    condition: and(succeeded(), eq(variables['resources.pipeline.CIBuild.sourceBranch'], 'refs/heads/main'))
     variables:
       - name: stagename
         value: prod
@@ -65,6 +75,7 @@ stages:
         parameters:
           environment: 'fastfood-$(stagename)'
           namespace: '$(namespace)'
+          signatureVerification: ${{ parameters.signatureVerification }}
           valuesFile: '$(helmChartArtifactValuesFileDownloadPath)'
           artifactName: '$(pipelineArtifactName)'
           chartPackage: '$(helmChartArtifactDownloadPath)'
@@ -79,24 +90,29 @@ stages:
 
   - stage: PullRequest
     dependsOn: []
-    condition: and(succeeded(), startsWith(variables['resources.pipeline.ciBuild.sourceBranch'], 'refs/pull/'))
+    condition: and(succeeded(), startsWith(variables['resources.pipeline.CIBuild.sourceBranch'], 'refs/pull/'))
     variables:
+      - name: imageRepositoryPrefix
+        value: pr/
       - name: stagename
         value: pr
+      - name: pullRequestId
+        value: $[replace(replace(variables['resources.pipeline.CIBuild.sourceBranch'], 'refs/pull/', ''), '/merge', '')]
       - name: namespace
-        value: $(stagename)-$(System.PullRequest.PullRequestNumber)
-      - name: redisDB
-        value: $[counter(format('{0:yyyyMM}', pipeline.startTime), 3)]
+        value: $(stagename)-$(pullRequestId)
     jobs:
       - template: deploy/job-deployservicetok8s.yml
         parameters:
           environment: 'fastfood-$(stagename)'
           namespace: '$(namespace)'
+          signatureVerification: off # Untrusted PR candidates are deliberately unsigned.
           valuesFile: '$(helmChartArtifactValuesFileDownloadPath)'
           artifactName: '$(pipelineArtifactName)'
           chartPackage: '$(helmChartArtifactDownloadPath)'
           kubernetesDeploymentServiceConnection: '$(kubernetesDeploymentServiceConnection)'
           updateBuildNumber: true
+          bootstrapPrEnvironment: true
+          pullRequestId: '$(pullRequestId)'
           
           pool:
             ${{ if eq(variables['poolMode'], 'HostedAgent') }}:
@@ -106,9 +122,10 @@ stages:
           jobName: 'deploy'
       - template: deploy/job-verifyprdeployment.yml
         parameters:
-          container: worker
+          container: playwright
           serviceName: '$(serviceName)'
-          displayName: 'Run System Tests for PR'
+          displayName: 'Run System Tests for PR $(pullRequestId)'
+          pullRequestId: '$(pullRequestId)'
           posUrl: 'selfservicepos.fastfood.$(namespace).aksdemo.4tecture.ch'
           kitchenUrl: 'kitchenmonitor.fastfood.$(namespace).aksdemo.4tecture.ch'
           orderStatusUrl: 'customerorderstatus.fastfood.$(namespace).aksdemo.4tecture.ch'

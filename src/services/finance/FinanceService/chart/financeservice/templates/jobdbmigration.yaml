@@ -1,4 +1,4 @@
-{{- if not .Values.database.useInMemoryDatabase }}
+{{- if and .Values.migration.enabled (not .Values.database.useInMemoryDatabase) }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -6,7 +6,8 @@ metadata:
   labels:
     {{- include "financeservice.labels" . | nindent 4 }}
 spec:
-  backoffLimit: 1
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds }}
   template:
     metadata:
       labels:
@@ -16,17 +17,40 @@ spec:
         {{- end }}
     spec:
       serviceAccountName: {{ include "financeservice.deployServiceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: {{ .Chart.Name }}-dbdeployment
-          image: "{{ .Values.image.dbdeployclirepository }}:{{ .Values.image.tag  | default .Chart.AppVersion }}"
+          image: "{{ .Values.image.dbdeployclirepository }}{{ if .Values.image.dbDeployDigest }}@{{ .Values.image.dbDeployDigest }}{{ else }}:{{ .Values.image.tag | default .Chart.AppVersion }}{{ end }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
           command: ["dotnet"]
-          args: ["FinanceService.Db.Cli.dll", "deploy", "--connectionstring", $(CONNECTIONSTRING) , "--dacpacfile", "FinanceService.Db.dacpac"]
+          args: ["FinanceService.Db.Cli.dll", "deploy", "--connectionstring", "$(CONNECTIONSTRING)", "--dacpacfile", "FinanceService.Db.dacpac"]
+          resources:
+            {{- toYaml .Values.migration.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           env:
             - name: CONNECTIONSTRING
+              {{- if or .Values.database.existingSecret .Values.database.createSecret }}
               valueFrom:
                 secretKeyRef:
-                  name: financeservice-database
-                  key: ConnectionStrings__FinanceDatabase
-      restartPolicy: Never  
+                  name: {{ .Values.database.existingSecret | default "financeservice-database" | quote }}
+                  key: {{ .Values.database.existingSecretKey | quote }}
+              {{- else }}
+              value: {{ required "database.connectionString or database.existingSecret is required when migrations are enabled" .Values.database.connectionString | quote }}
+              {{- end }}
+      restartPolicy: Never
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
 {{- end }}

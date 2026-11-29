@@ -1,0 +1,41 @@
+{
+  "vault": "/subscriptions/82d445a5-0bf3-454a-804b-2fd0286650c2/resourceGroups/aksDemo/providers/Microsoft.KeyVault/vaults/ff-aksdemo-sign-82d445a5",
+  "sku": "Standard",
+  "publicNetworkAccess": "Enabled",
+  "firewallDefault": "Allow",
+  "operatorIpv4": "91.84.75.9/32",
+  "signers": [
+    {
+      "name": "fastfood-container-signing",
+      "identity": "/subscriptions/82d445a5-0bf3-454a-804b-2fd0286650c2/resourcegroups/aksDemo/providers/Microsoft.ManagedIdentity/userAssignedIdentities/fastfood-container-signing",
+      "clientId": "72ae95bf-440e-4bec-a159-8c22ee28e0ba",
+      "principalId": "179daba6-de22-4097-96c8-35068a1351bc",
+      "keyId": "https://ff-aksdemo-sign-82d445a5.vault.azure.net/keys/fastfood-container-signing/e6894effaa2442b4a6f678d8c3281b9e",
+      "certificateId": "https://ff-aksdemo-sign-82d445a5.vault.azure.net/certificates/fastfood-container-signing/e6894effaa2442b4a6f678d8c3281b9e",
+      "expires": "2027-11-17T11:26:12+00:00",
+      "subject": "CN=FastFood Container Signing,O=FastFood Demo,ST=Zurich,C=CH",
+      "serviceConnectionId": "b5e34d71-7a14-4dda-a2ce-ff01ad70d8f7",
+      "federationIssuer": "https://login.microsoftonline.com/eae84aff-29e1-48bc-8daa-57ecbca66884/v2.0",
+      "federationSubject": "/eid1/c/pub/t/_0ro6uEpvEiNqlfsvKZohA/a/rISbSSETf0KqFyZ8ppdXmA/sc/291b6e6f-efcc-4b78-8f91-bc05d45fb046/b5e34d71-7a14-4dda-a2ce-ff01ad70d8f7"
+    },
+    {
+      "name": "fastfood-pr-demo-signing",
+      "identity": "/subscriptions/82d445a5-0bf3-454a-804b-2fd0286650c2/resourcegroups/aksDemo/providers/Microsoft.ManagedIdentity/userAssignedIdentities/fastfood-pr-demo-signing",
+      "clientId": "0ec20637-5a62-4a86-96e8-6f02cbc7bffe",
+      "principalId": "3ab017ee-c0a9-415c-8483-783191949fec",
+      "keyId": "https://ff-aksdemo-sign-82d445a5.vault.azure.net/keys/fastfood-pr-demo-signing/c9f948ab3c9149299e275e65a9b48b73",
+      "certificateId": "https://ff-aksdemo-sign-82d445a5.vault.azure.net/certificates/fastfood-pr-demo-signing/c9f948ab3c9149299e275e65a9b48b73",
+      "expires": "2027-11-17T11:27:21+00:00",
+      "subject": "CN=FastFood PR Demo Signing,O=FastFood Demo,ST=Zurich,C=CH",
+      "serviceConnectionId": "66e28343-eda9-433e-aaa0-724b89d9b2b2",
+      "federationIssuer": "https://login.microsoftonline.com/eae84aff-29e1-48bc-8daa-57ecbca66884/v2.0",
+      "federationSubject": "/eid1/c/pub/t/_0ro6uEpvEiNqlfsvKZohA/a/rISbSSETf0KqFyZ8ppdXmA/sc/291b6e6f-efcc-4b78-8f91-bc05d45fb046/66e28343-eda9-433e-aaa0-724b89d9b2b2"
+    }
+  ],
+  "demoPipelineId": 208,
+  "approver": {
+    "id": "3410303d-aff2-42ac-b781-1124beed07a7",
+    "name": "Marc M\u00fcller"
+  },
+  "publicEndpointApproval": "Explicit user approval, 2026-11-17"
+}

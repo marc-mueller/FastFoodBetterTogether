@@ -1,5 +1,19 @@
 name: ci-orderservice
 
+parameters:
+  - name: cacheMode
+    type: string
+    default: off
+    values: [off, read, write]
+  - name: cacheRepository
+    type: string
+    default: '$(azureContainerRegistry)/buildcache'
+  - name: imageSigning
+    type: string
+    # Opt in after provisioning the dedicated signing connection and trust.
+    default: 'off'
+    values: [required, off]
+
 trigger:
   branches:
     include:
@@ -7,6 +21,15 @@ trigger:
       - release/*
   paths:
     include:
+      - global.json
+      - nuget.config
+      - src/global.json
+      - src/Directory.Build.props
+      - src/build/**
+      - src/common/**
+      - src/systemtests/**
+      - src/.dockerignore
+      - pipelines/**
       - src/services/order/**
 
 pr:
@@ -16,9 +39,16 @@ pr:
       - release/*
   paths:
     include:
+      - global.json
+      - nuget.config
+      - src/global.json
+      - src/Directory.Build.props
+      - src/build/**
+      - src/common/**
+      - src/systemtests/**
+      - src/.dockerignore
+      - pipelines/**
       - src/services/order/**
-      - pipelines/ci-orderservice.yml
-      - pipelines/cd-orderservice.yml
 
 resources:
   containers:
@@ -56,14 +86,59 @@ jobs:
       installMonotag: false
       updateBuildNumber: true
       nugetFeeds: []
+      cacheMode: ${{ parameters.cacheMode }}
+      cacheRepository: ${{ parameters.cacheRepository }}
+      imageSigning: ${{ parameters.imageSigning }}
       dockerImages:
         - dockerRepositoryName: '$(dockerRepositoryName)'
           dockerFile: '$(dockerFilePath)'
           buildContext: '$(Build.SourcesDirectory)/src'
           dockerArguments: '--build-arg IMAGE_NET_ASPNET_VERSION=$(netCoreAspNetVersion) --build-arg IMAGE_NET_SDK_VERSION=$(netCoreSdkVersion)'
           publishArtifacts:
-            - dockerfileTarget: "test"
-              imageLabel: "testresults"
-              directoryToCopy: "/testresults"
+            - dockerfileTarget: "test-results"
               artifactName: "testresults"
               publishType: "testResults"
+        - dockerRepositoryName: '$(dockerRepositoryNameActors)'
+          dockerFile: '$(dockerFilePathActors)'
+          buildContext: '$(Build.SourcesDirectory)/src'
+          dockerArguments: '--build-arg IMAGE_NET_ASPNET_VERSION=$(netCoreAspNetVersion) --build-arg IMAGE_NET_SDK_VERSION=$(netCoreSdkVersion)'
+          publishArtifacts:
+            - dockerfileTarget: "test-results"
+              artifactName: "actor-testresults"
+              publishType: "testResults"
+  - ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+    - template: security/job-securityscan.yml
+      parameters:
+        pool:
+          ${{ if eq(variables['poolMode'], 'HostedAgent') }}:
+            vmImage: ${{ variables['poolVmImage'] }}
+          ${{ if ne(variables['poolMode'], 'HostedAgent') }}:
+            name: ${{ variables['releasePoolDevTestName'] }}
+        jobName: 'securityscan'
+        dependsOn: ['build']
+        # container: worker
+        runCodeQL: false # CodeQL runs in GitHub Actions.
+        runDependencyCheck: false # Dependabot runs in GitHub.
+        runLicenseScan: true
+        dotnetSolutionsOrProjects: ['src/services/$(folderNameComponent)/$(folderNameService)/$(folderNameService).csproj']
+        imagesToScan: [] # Shared build scans exact candidate digests.
+        helmChartFolders: ['$(helmChartSourcePath)']
+        containerRegistryServiceConnection: $(azureContainerRegistryServiceConnection)
+        feedsToUse: 'config'
+        nugetConfigPath: 'nuget.config'
+        dotnetBuildConfiguration: 'Release'
+        trivyFsTargets: ['.']
+        trivyConfigPath: '.trivy.yaml'
+        finalizationSteps:
+          - template: pullrequest/step-setprstatus.yml
+            parameters:
+              condition: succeeded()
+              state: 'succeeded'
+              description: 'PR Security Scan Completed Successfully'
+              contextName: 'fastfood-security-scan-orderservice'
+          - template: pullrequest/step-setprstatus.yml
+            parameters:
+              condition: failed()
+              state: 'failed'
+              description: 'PR Security Scan failed'
+              contextName: 'fastfood-security-scan-orderservice'

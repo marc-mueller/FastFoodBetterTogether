@@ -1,3 +1,4 @@
 image:
-  repository: __azureContainerRegistry__/kitchenservice
+  repository: __azureContainerRegistry__/__imageRepositoryPrefix__kitchenservice
   tag: __artifactVersion__
+  digest: __imageDigest__

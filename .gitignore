@@ -163,6 +163,7 @@ DocProject/Help/html
 
 # Click-Once directory
 publish/
+**/TestResults/
 
 # Publish Web Output
 *.[Pp]ublish.xml
@@ -338,10 +339,19 @@ trivy_*.json
 .DS_Store
 
 **/certs/*.pem
+infrastructure-dev/dapr/certs/generated/
+.env.local
+/src/.env
 
 .playwright-mcp/
+.playwright-cli/
+output/
+# Standalone kind demo: credentials, leaf keys, tools, charts, images and evidence.
+/.local-demo/
 
-*.vsix
-
+# Better Together Azure Pipelines extension build output
+azure-devops-extension/**/node_modules/
+azure-devops-extension/**/dist/
+azure-devops-extension/*.vsix
 azure-devops-extension/GetGitHubTokenTask/main.js
 azure-devops-extension/**/package-lock.json

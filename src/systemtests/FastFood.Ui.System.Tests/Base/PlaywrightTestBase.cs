@@ -27,7 +27,8 @@ public abstract class PlaywrightTestBase : PageTest
     protected PlaywrightTestBase()
     {
         Configuration = new TestConfiguration();
-        var testRunTimestamp = _kvStorage.GetOrAdd($"TestRunTimestamp{TestContext.Current.TestCollection.UniqueID}", DateTime.UtcNow.ToString("yyyyMMdd_HHmmss"));
+        var testCollectionId = TestContext.Current.TestCollection?.UniqueID ?? "default";
+        var testRunTimestamp = _kvStorage.GetOrAdd($"TestRunTimestamp{testCollectionId}", DateTime.UtcNow.ToString("yyyyMMdd_HHmmss"));
         VideoBaseDirectory = Path.Combine(Configuration.Video.Directory, testRunTimestamp);
         
         if (Configuration.Video.Enabled)
@@ -92,11 +93,11 @@ public abstract class PlaywrightTestBase : PageTest
         {
             IgnoreHTTPSErrors = true,
             RecordVideoDir = Configuration.Video.Enabled ? videoDir : null,
-            RecordVideoSize = new RecordVideoSize 
+            RecordVideoSize = Configuration.Video.Enabled ? new RecordVideoSize
             { 
                 Width = Configuration.Video.Width, 
                 Height = Configuration.Video.Height 
-            },
+            } : null,
             ViewportSize = new ViewportSize 
             { 
                 Width = Configuration.Video.Width, 

@@ -1,0 +1,71 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: fastfood-local
+spec:
+  controllerName: traefik.io/gateway-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: fastfood
+  namespace: gateway-system
+spec:
+  gatewayClassName: fastfood-local
+  listeners:
+    - name: web
+      protocol: HTTP
+      port: 8000
+      allowedRoutes: &allowed
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              fastfood.local/gateway-access: "true"
+    - name: websecure
+      protocol: HTTPS
+      port: 8443
+      allowedRoutes: *allowed
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: fastfood-local-tls
+{{- $hosts := dict "pos" (list "fastfood" "frontendselfservicepos" 8080) "kitchen" (list "fastfood" "frontendkitchenmonitor" 8080) "orderstatus" (list "fastfood" "frontendcustomerorderstatus" 8080) "grafana" (list "observability" "grafana" 3000) }}
+{{- if .Values.rabbitmqUI }}{{- $_ := set $hosts "rabbitmq" (list "fastfood-data" "rabbitmq" 15672) }}{{- end }}
+{{- range $host, $backend := $hosts }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $host }}
+  namespace: {{ index $backend 0 }}
+spec:
+  parentRefs:
+    - name: fastfood
+      namespace: gateway-system
+      sectionName: websecure
+  hostnames: [{{ printf "%s.%s" $host $.Values.domain | quote }}]
+  rules:
+    - backendRefs:
+        - name: {{ index $backend 1 }}
+          port: {{ index $backend 2 }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $host }}-redirect
+  namespace: {{ index $backend 0 }}
+spec:
+  parentRefs:
+    - name: fastfood
+      namespace: gateway-system
+      sectionName: web
+  hostnames: [{{ printf "%s.%s" $host $.Values.domain | quote }}]
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            port: {{ $.Values.httpsPort }}
+            statusCode: 301
+{{- end }}

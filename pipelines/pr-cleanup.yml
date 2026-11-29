@@ -1,39 +1,18 @@
 trigger: none
-
-pr:
-  branches:
-    include:
-      - main
-      - release/*
+pr: none
+parameters:
+  - name: pullRequestNumber
+    displayName: 'Closed GitHub PR number (manual cleanup)'
+    type: string
+    default: '0'
 
 variables:
   - template: config/var-pool.yml
   - template: config/var-commonvariables.yml
   - template: config/var-commonvariables-release.yml
-
-resources:
-  containers:
-    - container: worker
-      image: $(azureContainerRegistry)/fastfood-buildenv:$(NetCoreSdkVersion)
-      endpoint: 4taksDemoAcr
+  - group: fastfood-releasesecrets
 
 jobs:
-  - job: prCleanup
-    displayName: 'PR Cleanup'
-    # Only run when PR is closed or abandoned
-    condition: and(succeeded(), in(variables['Build.Reason'], 'PullRequest'), eq(variables['System.PullRequest.Status'], 'closed'))
-    pool:
-      ${{ if eq(variables['poolMode'], 'HostedAgent') }}:
-        vmImage: ${{ variables['poolVmImage'] }}
-      ${{ if ne(variables['poolMode'], 'HostedAgent') }}:
-        name: ${{ variables['buildPoolName'] }}
-    steps:
-    - checkout: none
-    # Delete the Kubernetes namespace for this PR
-    - task: Kubernetes@1
-      displayName: 'Delete PR Kubernetes Namespace'
-      inputs:
-        connectionType: 'Kubernetes Service Connection'
-        kubernetesServiceEndpoint: $(kubernetesDeploymentServiceConnection)
-        command: delete
-        arguments: 'namespace pr-$(System.PullRequest.PullRequestNumber)'
+  - template: pullrequest/job-cleanup.yml
+    parameters:
+      pullRequestNumber: ${{ parameters.pullRequestNumber }}

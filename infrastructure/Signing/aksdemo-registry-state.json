@@ -1,0 +1,79 @@
+[
+  {
+    "name": "fastfood-registry-reader",
+    "serviceConnectionId": "e2ce2868-bbf0-47a8-b32c-bd5abf57e6a9",
+    "scopeMapId": "/subscriptions/82d445a5-0bf3-454a-804b-2fd0286650c2/resourceGroups/aksdemo/providers/Microsoft.ContainerRegistry/registries/4taksdemoacr/scopeMaps/fastfood-registry-reader",
+    "read": [
+      "financeservice",
+      "financeservice-dbdeployment",
+      "frontendcustomerorderstatus",
+      "frontendkitchenmonitor",
+      "frontendselfservicepos",
+      "kitchenservice",
+      "orderservice",
+      "orderservice-actors",
+      "fastfood-buildenv",
+      "fastfood-buildenv-playwright",
+      "pr/*",
+      "buildcache"
+    ],
+    "write": [],
+    "credentialExpires": [
+      "2027-05-16T11:46:42.228794+00:00"
+    ]
+  },
+  {
+    "name": "fastfood-pr-publisher",
+    "serviceConnectionId": "1b67ff2f-f249-4c71-949b-c53bc825bed5",
+    "scopeMapId": "/subscriptions/82d445a5-0bf3-454a-804b-2fd0286650c2/resourceGroups/aksdemo/providers/Microsoft.ContainerRegistry/registries/4taksdemoacr/scopeMaps/fastfood-pr-publisher",
+    "read": [
+      "fastfood-buildenv",
+      "fastfood-buildenv-playwright",
+      "buildcache"
+    ],
+    "write": [
+      "pr/*"
+    ],
+    "credentialExpires": [
+      "2027-05-16T11:47:02.792483+00:00"
+    ]
+  },
+  {
+    "name": "fastfood-build-publisher",
+    "serviceConnectionId": "468ba539-9594-4f6f-97b3-77d2198a9da1",
+    "scopeMapId": "/subscriptions/82d445a5-0bf3-454a-804b-2fd0286650c2/resourceGroups/aksdemo/providers/Microsoft.ContainerRegistry/registries/4taksdemoacr/scopeMaps/fastfood-build-publisher",
+    "read": [
+      "fastfood-buildenv",
+      "fastfood-buildenv-playwright"
+    ],
+    "write": [
+      "financeservice",
+      "financeservice-dbdeployment",
+      "frontendcustomerorderstatus",
+      "frontendkitchenmonitor",
+      "frontendselfservicepos",
+      "kitchenservice",
+      "orderservice",
+      "orderservice-actors",
+      "buildcache"
+    ],
+    "credentialExpires": [
+      "2027-05-16T11:47:11.491957+00:00"
+    ]
+  },
+  {
+    "name": "fastfood-pr-demo-publisher",
+    "serviceConnectionId": "39ee6f08-663f-4138-b1b1-f3f5ca8f9a55",
+    "scopeMapId": "/subscriptions/82d445a5-0bf3-454a-804b-2fd0286650c2/resourceGroups/aksdemo/providers/Microsoft.ContainerRegistry/registries/4taksdemoacr/scopeMaps/fastfood-pr-demo-publisher",
+    "read": [
+      "fastfood-buildenv",
+      "fastfood-buildenv-playwright"
+    ],
+    "write": [
+      "pr/*"
+    ],
+    "credentialExpires": [
+      "2027-05-16T11:47:30.541034+00:00"
+    ]
+  }
+]

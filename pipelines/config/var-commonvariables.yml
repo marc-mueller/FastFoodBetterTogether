@@ -1,8 +1,17 @@
 variables:
+- template: var-signing-aksdemo.yml
 # - name: AzureSubscription
 #   value: 'Microsoft Azure Sponsorship'
+# This project uses its existing registry connection for worker pulls and pushes.
+# pr/* separates candidate image names; this shared identity does not enforce
+# repository-level isolation. Dedicated identities can be provisioned separately.
 - name: azureContainerRegistryServiceConnection
   value: 4taksDemoAcr
+- name: imageRepositoryPrefix
+  ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+    value: 'pr/'
+  ${{ else }}:
+    value: ''
 - name: azureContainerRegistry
   value: '4taksdemoacr.azurecr.io'
 - name: azureResourceGroup
@@ -10,17 +19,21 @@ variables:
 - name: kubernetesCluster
   value: 'dev-aks-k8sdemo-westeurope'
 - name: kubectlVersion
-  value: '1.26.0'
+  # Keep the client on the PR cluster's Kubernetes 1.35 minor and consume the
+  # newest upstream patch available to the build image.
+  value: '1.35.7'
 - name: helmVersion
-  value: '3.12.0'
+  value: '4.2.3'
 - name: netCoreAspNetVersion
-  value: 10.0.0
+  value: 11.0.0
 - name: NetCoreSdkVersion
-  value: 10.0.100
+  value: 11.0.100
 - name: nodeVersion
-  value: '22'
-- name: githubServiceConnection
-  value: 'marc-mueller'
+  value: '26.13.1'
+- name: playwrightVersion
+  value: '1.64.1'
+- name: powershellVersion
+  value: '7.7.0'
 
 - name: dockerFilePath
   value: 'src/services/$(folderNameComponent)/$(folderNameService)/Dockerfile'
@@ -28,3 +41,6 @@ variables:
   value: 'src/services/$(folderNameComponent)/$(folderNameService)/chart/$(serviceName)'
 - name: componentPath
   value: 'src/services/$(folderNameComponent)'
+
+- name: githubServiceConnection
+  value: marc-mueller

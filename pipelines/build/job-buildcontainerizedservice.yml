@@ -36,7 +36,7 @@ parameters:
   - name: pool
     type: object
     default:
-      vmImage: 'ubuntu-latest'
+      vmImage: 'ubuntu-24.04'
   - name: container
     type: string
     default: ''
@@ -53,6 +53,17 @@ parameters:
     type: object
     default: []
 
+  - name: cacheMode
+    type: string
+    default: off
+    values: [off, read, write]
+  - name: cacheRepository
+    type: string
+    default: ''
+  - name: imageSigning
+    type: string
+    default: required
+    values: [required, off]
 
 jobs:
   - job: build
@@ -66,16 +77,32 @@ jobs:
         persistCredentials: true
         clean: true
         lfs: true
-      - template: ../general/step-dumpenvvar.yml
       - template: ../general/step-buildversion.yml
         parameters:
           installMonotag: ${{ parameters.installMonotag }}
           updateBuildNumber: ${{ parameters.updateBuildNumber }}
           servicePaths: ${{ parameters.servicePaths }}
           serviceTagPrefix: ${{ parameters.serviceTagPrefix }}
+      - bash: |
+          set -euo pipefail
+          rm -rf '$(Build.ArtifactStagingDirectory)/release-evidence' '$(Build.ArtifactStagingDirectory)/image-metadata'
+          rm -f '$(Build.ArtifactStagingDirectory)/test-evidence.json'
+          mkdir -p '$(Build.ArtifactStagingDirectory)/release-evidence'
+        displayName: 'Start clean producer evidence'
+        ${{ if ne(parameters.container, '') }}:
+          target: host
       - ${{ each img in parameters.dockerImages }}:
         - template: ../build/step-buildandpublishdockerimage.yml
           parameters:
+            ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+              ${{ if eq(parameters.cacheMode, 'off') }}:
+                cacheMode: off
+              ${{ else }}:
+                cacheMode: read
+            ${{ else }}:
+              cacheMode: ${{ parameters.cacheMode }}
+            cacheRepository: ${{ parameters.cacheRepository }}
+            imageSigning: ${{ parameters.imageSigning }}
             azureContainerRegistryServiceConnection: ${{ parameters.azureContainerRegistryServiceConnection }}
             dockerRepositoryName: ${{ img.dockerRepositoryName }}
             dockerFile: ${{ img.dockerFile }}
@@ -89,12 +116,29 @@ jobs:
             netCoreSdkVersion: ${{ parameters.netCoreSdkVersion }}
             ${{ if ne(parameters.container, '') }}:
               runOnHost: true
+      - task: PublishPipelineArtifact@1
+        displayName: 'Publish image digests and build attestations metadata'
+        condition: succeededOrFailed()
+        inputs:
+          targetPath: '$(Build.ArtifactStagingDirectory)/image-metadata'
+          artifact: 'image-metadata'
+      - task: PublishPipelineArtifact@1
+        displayName: 'Publish release evidence and available scan reports'
+        condition: succeededOrFailed()
+        inputs:
+          targetPath: '$(Build.ArtifactStagingDirectory)/release-evidence'
+          artifact: release-evidence
       - template: ../build/step-buildhelmpackage.yml
         parameters:
           helmVersion: ${{ parameters.helmVersion }}
           artifactStagingDirectory: ${{ parameters.artifactStagingDirectory }}
           artifactName: ${{ parameters.artifactName }}
           chartPath: ${{ parameters.chartPath }}
+          # The purpose-built worker already contains the pinned Helm and
+          # kubectl versions. Host jobs retain the portable installer steps.
+          ${{ if ne(parameters.container, '') }}:
+            installHelm: false
+            installKubectl: false
       - template: ../build/step-buildsystemtests.yml
         parameters:
           displayName: 'Build System Tests'

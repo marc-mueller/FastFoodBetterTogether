@@ -1,0 +1,38 @@
+# Monolithic Tempo: no Cassandra, Kafka, or separate metrics-generator.
+# Local storage and one-hour retention are intended for training, not HA.
+target: all
+stream_over_http_enabled: true
+
+server:
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+live_store:
+  max_live_traces_bytes: 33554432
+  max_block_bytes: 16777216
+  query_block_concurrency: 2
+  complete_block_concurrency: 1
+
+backend_worker:
+  compaction:
+    block_retention: 1h
+    max_block_bytes: 33554432
+
+usage_report:
+  reporting_enabled: false

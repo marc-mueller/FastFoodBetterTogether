@@ -5,6 +5,9 @@ metadata:
   labels:
     {{- include "financeservice.labels" . | nindent 4 }}
 spec:
+  revisionHistoryLimit: 5
+  minReadySeconds: 5
+  progressDeadlineSeconds: 600
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
@@ -13,9 +16,16 @@ spec:
       {{- include "financeservice.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
+      {{- if or .Values.podAnnotations (and .Values.workloadIdentity.enabled (eq .Values.workloadIdentity.provider "Azure") .Values.migration.enabled .Values.migration.waitForJob.enabled (not .Values.database.useInMemoryDatabase)) }}
       annotations:
+        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if and $.Values.workloadIdentity.enabled (eq $.Values.workloadIdentity.provider "Azure") $.Values.migration.enabled $.Values.migration.waitForJob.enabled (not $.Values.database.useInMemoryDatabase) }}
+        # The migration waiter calls Kubernetes, not Azure. Keep the Azure
+        # federation token out of that init container.
+        azure.workload.identity/skip-containers: "finance-migration-wait"
+        {{- end }}
       {{- end }}
       labels:
         {{- include "financeservice.labels" . | nindent 8 }}
@@ -26,6 +36,7 @@ spec:
         azure.workload.identity/use: "true"
         {{- end }}
     spec:
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -33,20 +44,32 @@ spec:
       serviceAccountName: {{ include "financeservice.serviceAccountName" . }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
-      {{- if not .Values.database.useInMemoryDatabase }}
+      {{- if and .Values.migration.enabled .Values.migration.waitForJob.enabled (not .Values.database.useInMemoryDatabase) }}
       initContainers:
-        - name: "{{ .Chart.Name }}-init"
-          image: "groundnuty/k8s-wait-for:no-root-v2.0"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+        - name: finance-migration-wait
+          image: "{{ .Values.migration.waitForJob.image.repository }}@{{ required "migration.waitForJob.image.digest is required" .Values.migration.waitForJob.image.digest }}"
+          imagePullPolicy: {{ .Values.migration.waitForJob.image.pullPolicy }}
           args:
-            - "job"
+            - job
             - '{{ include "financeservice.fullname" . }}-dbdeployment-{{ .Release.Revision }}'
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+          resources:
+            {{- toYaml .Values.migration.waitForJob.resources | nindent 12 }}
+          volumeMounts:
+            - name: migration-wait-kube-api-access
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          image: "{{ .Values.image.repository }}{{ if .Values.image.digest }}@{{ .Values.image.digest }}{{ else }}:{{ .Values.image.tag | default .Chart.AppVersion }}{{ end }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
@@ -56,6 +79,8 @@ spec:
             {{- toYaml .Values.livenessProbe | nindent 12 }}
           readinessProbe:
             {{- toYaml .Values.readinessProbe | nindent 12 }}
+          startupProbe:
+            {{- toYaml .Values.startupProbe | nindent 12 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           {{- with .Values.volumeMounts }}
@@ -63,27 +88,22 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           env:
-            {{- $root := . }}
             {{- range $key, $value := .Values.envvariables }}
             - name: {{ $key }}
               value: {{ $value | quote }}
             {{- end }}
 
-            {{- range $ref, $values := .Values.secrets }}
-            {{- range $key, $value := $values }}
-            - name: {{ $key }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ template "financeservice.fullname" $root }}-{{ $ref | lower }}
-                  key: {{ $key }}
-            {{- end }}
-            {{- end }}            
-                  
+            {{- if not .Values.database.useInMemoryDatabase }}
             - name: ConnectionStrings__FinanceDatabase
+              {{- if or .Values.database.existingSecret .Values.database.createSecret }}
               valueFrom:
                 secretKeyRef:
-                  name: financeservice-database
-                  key: ConnectionStrings__FinanceDatabase
+                  name: {{ .Values.database.existingSecret | default "financeservice-database" | quote }}
+                  key: {{ .Values.database.existingSecretKey | quote }}
+              {{- else }}
+              value: {{ required "database.connectionString or database.existingSecret is required when the in-memory database is disabled" .Values.database.connectionString | quote }}
+              {{- end }}
+            {{- end }}
             
             - name: FeatureManagement__UseInMemoryDatabase
               value: {{ .Values.database.useInMemoryDatabase | quote }}
@@ -92,11 +112,6 @@ spec:
             {{- if eq $key "serviceName" }}
             - name: Observability__ServiceName
               value: {{ $value | quote }}
-            {{- else if eq $key "zipkinExporter" }}
-            {{- range $subkey, $subvalue := $value }}
-            - name: Observability__ZipkinExporter__{{ $subkey | camelcase }}
-              value: {{ $subvalue | quote }}
-            {{- end }}
             {{- else if eq $key "otlpExporter" }}
             {{- range $subkey, $subvalue := $value }}
             - name: Observability__OtlpExporter__{{ $subkey | camelcase }}
@@ -138,9 +153,31 @@ spec:
               value: {{ $value | quote }}
               {{- end }}
             {{- end }}
-      {{- with .Values.volumes }}
+      {{- if or .Values.volumes (and .Values.migration.enabled .Values.migration.waitForJob.enabled (not .Values.database.useInMemoryDatabase)) }}
       volumes:
+        {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if and $.Values.migration.enabled $.Values.migration.waitForJob.enabled (not $.Values.database.useInMemoryDatabase) }}
+        - name: migration-wait-kube-api-access
+          projected:
+            defaultMode: 420
+            sources:
+              - serviceAccountToken:
+                  expirationSeconds: {{ $.Values.migration.waitForJob.tokenExpirationSeconds }}
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - fieldRef:
+                        apiVersion: v1
+                        fieldPath: metadata.namespace
+                      path: namespace
+        {{- end }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
@@ -148,6 +185,10 @@ spec:
       {{- end }}
       {{- with .Values.affinity }}
       affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       {{- with .Values.tolerations }}

@@ -10,10 +10,11 @@ using KitchenService.Entities;
 
 namespace KitchenService.Services;
 
-public class KitchenService : IKitchenService
+public class KitchenService : IKitchenService, IDisposable
 {
     private readonly DaprClient _daprClient;
     private readonly Dictionary<Guid, KitchenOrder> _mockStorage;
+    private readonly SemaphoreSlim _storageSemaphore = new(1, 1);
     private readonly IKitchenServiceObservability _observability;
     private readonly IObservableFeatureManager _featureManager;
 
@@ -25,7 +26,7 @@ public class KitchenService : IKitchenService
         _mockStorage = new Dictionary<Guid, KitchenOrder>();
     }
 
-    public Task<KitchenOrder> AddOrder(Guid orderId, string orderReference, IEnumerable<Tuple<Guid, Guid, string, int, string?>> items)
+    public async Task<KitchenOrder> AddOrder(Guid orderId, string orderReference, IEnumerable<Tuple<Guid, Guid, string, int, string?>> items)
     {
         using var activity = _observability.StartActivity(this.GetType(), includeCallerTypeInName: true);
         var order = new KitchenOrder() {Id = orderId, OrderReference = orderReference};
@@ -34,33 +35,75 @@ public class KitchenService : IKitchenService
         {
             order.Items.Add(new KitchenOrderItem() { OrderId = order.Id, Id = item.Item1, ProductId = item.Item2, ProductDescription  = item.Item3, Quantity = item.Item4, CustomerComments = item.Item5, State = KitchenOrderItemState.AwaitingPreparation, CreatedAt = DateTimeOffset.UtcNow });
         }
-        _mockStorage.Add(order.Id, order);
+        KitchenOrder snapshot;
+        await _storageSemaphore.WaitAsync();
+        try
+        {
+            _mockStorage.Add(order.Id, order);
+            snapshot = Snapshot(order);
+        }
+        finally
+        {
+            _storageSemaphore.Release();
+        }
         
         _observability.OrdersCounter.Add(1);
         _observability.OrderItemsCount.Record(order.Items.Count);
         
-        _daprClient.PublishEventAsync(FastFoodConstants.PubSubName, FastFoodConstants.EventNames.KitchenOrderStartProcessing, new KitchenOrderStartProcessingEvent(){ OrderId = order.Id });
-        return Task.FromResult(order);
+        _ = _daprClient.PublishEventAsync(FastFoodConstants.PubSubName, FastFoodConstants.EventNames.KitchenOrderStartProcessing, new KitchenOrderStartProcessingEvent(){ OrderId = order.Id });
+        return snapshot;
     }
     
-    public Task<IEnumerable<KitchenOrder>> GetPendingOrders()
+    public async Task<IEnumerable<KitchenOrder>> GetPendingOrders()
     {
         using var activity = _observability.StartActivity(this.GetType(), includeCallerTypeInName: true);
-        return Task.FromResult(_mockStorage.Values.Where(o => o.Items.Any(i => i.State == KitchenOrderItemState.AwaitingPreparation)));
+        await _storageSemaphore.WaitAsync();
+        try
+        {
+            // MVC enumerates after this method returns. Return detached snapshots,
+            // not a lazy query over state changed by concurrent event handlers.
+            return _mockStorage.Values
+                .Where(o => o.Items.Any(i => i.State == KitchenOrderItemState.AwaitingPreparation))
+                .Select(Snapshot).ToArray();
+        }
+        finally
+        {
+            _storageSemaphore.Release();
+        }
     }
     
-    public Task<KitchenOrder?> GetPendingOrder(Guid id)
+    public async Task<KitchenOrder?> GetPendingOrder(Guid id)
     {
         using var activity = _observability.StartActivity(this.GetType(), includeCallerTypeInName: true);
-        return Task.FromResult(_mockStorage.Values.Where(o => o.Items.Any(i => i.State == KitchenOrderItemState.AwaitingPreparation)).SingleOrDefault(o => o.Id == id));
+        await _storageSemaphore.WaitAsync();
+        try
+        {
+            return _mockStorage.TryGetValue(id, out var order)
+                && order.Items.Any(i => i.State == KitchenOrderItemState.AwaitingPreparation)
+                ? Snapshot(order) : null;
+        }
+        finally
+        {
+            _storageSemaphore.Release();
+        }
     }
     
     public async Task<IEnumerable<KitchenOrderItem>> GetPendingItems()
     {
         using var activity = _observability.StartActivity(this.GetType(), includeCallerTypeInName: true);
         
-        var pendingItems = _mockStorage.Values.SelectMany(o => o.Items)
-            .Where(i => i.State == KitchenOrderItemState.AwaitingPreparation);
+        KitchenOrderItem[] pendingItems;
+        await _storageSemaphore.WaitAsync();
+        try
+        {
+            pendingItems = _mockStorage.Values.SelectMany(o => o.Items)
+                .Where(i => i.State == KitchenOrderItemState.AwaitingPreparation)
+                .Select(Snapshot).ToArray();
+        }
+        finally
+        {
+            _storageSemaphore.Release();
+        }
         
         // Check if auto-prioritization feature is enabled
         var autoPrioritizationEnabled = await _featureManager.IsEnabledAsync(FeatureFlags.AutoPrioritization);
@@ -128,30 +171,68 @@ public class KitchenService : IKitchenService
         return 5.0; // Default
     }
 
-    public Task<KitchenOrderItem> SetItemAsFinished(Guid id)
+    public async Task<KitchenOrderItem> SetItemAsFinished(Guid id)
     {
         using var activity = _observability.StartActivity(this.GetType(), includeCallerTypeInName: true);
-        var item = _mockStorage.Values.SelectMany(o => o.Items).FirstOrDefault(i => i.Id == id);
-        if (item != null)
+        KitchenOrderItem snapshot;
+        TimeSpan? orderPreparationTime = null;
+        await _storageSemaphore.WaitAsync();
+        try
         {
+            var item = _mockStorage.Values.SelectMany(o => o.Items).FirstOrDefault(i => i.Id == id);
+            if (item is null)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, "Item not found");
+                throw new InvalidOperationException("Item not found");
+            }
             item.State = KitchenOrderItemState.Finished;
             item.FinishedAt = DateTimeOffset.UtcNow;
-            _observability.OrderItemPreparationDuration.Record((item.FinishedAt - item.CreatedAt).TotalSeconds);
-            
-            _daprClient.PublishEventAsync(FastFoodConstants.PubSubName, "kitchenitemfinished", new KitchenItemFinishedEvent(){ OrderId = item.OrderId, ItemId = item.Id });
-            
+            snapshot = Snapshot(item);
+
             var order = _mockStorage[item.OrderId];
             if (order.Items.All(i => i.State == KitchenOrderItemState.Finished))
             {
-                order.FinishedAt = DateTimeOffset.UtcNow;
-                _observability.OrderPerparationDuration.Record((order.FinishedAt - order.CreatedAt).TotalSeconds);
+                order.FinishedAt = item.FinishedAt;
+                orderPreparationTime = order.FinishedAt - order.CreatedAt;
                 _mockStorage.Remove(order.Id);
             }
-            
-            return Task.FromResult(item);
         }
-        activity?.SetStatus(ActivityStatusCode.Error, "Item not found");
-        throw new InvalidOperationException("Item not found");
+        finally
+        {
+            _storageSemaphore.Release();
+        }
+
+        // Shared state is consistent before telemetry or external calls run.
+        _observability.OrderItemPreparationDuration.Record((snapshot.FinishedAt - snapshot.CreatedAt).TotalSeconds);
+        if (orderPreparationTime is { } elapsed)
+            _observability.OrderPerparationDuration.Record(elapsed.TotalSeconds);
+        _ = _daprClient.PublishEventAsync(FastFoodConstants.PubSubName, "kitchenitemfinished",
+            new KitchenItemFinishedEvent { OrderId = snapshot.OrderId, ItemId = snapshot.Id });
+        return snapshot;
     }
+
+    public void Dispose() => _storageSemaphore.Dispose();
     
+    private static KitchenOrder Snapshot(KitchenOrder order) => new()
+    {
+        Id = order.Id,
+        OrderReference = order.OrderReference,
+        CreatedAt = order.CreatedAt,
+        FinishedAt = order.FinishedAt,
+        Items = order.Items.Select(Snapshot).ToList()
+    };
+
+    private static KitchenOrderItem Snapshot(KitchenOrderItem item) => new()
+    {
+        Id = item.Id,
+        OrderId = item.OrderId,
+        ProductId = item.ProductId,
+        Quantity = item.Quantity,
+        ProductDescription = item.ProductDescription,
+        CustomerComments = item.CustomerComments,
+        State = item.State,
+        CreatedAt = item.CreatedAt,
+        FinishedAt = item.FinishedAt
+    };
+
 }

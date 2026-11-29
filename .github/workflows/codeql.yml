@@ -4,7 +4,7 @@ on:
   push:
     branches: [ "main", "release/*" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "release/*" ]
   schedule:
     - cron: '0 6 * * 1'
 
@@ -23,7 +23,7 @@ jobs:
       matrix:
         include:
           - language: csharp
-            build-mode: autobuild
+            build-mode: none
           - language: javascript-typescript
             build-mode: none
 

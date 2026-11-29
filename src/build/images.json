@@ -1,0 +1,99 @@
+{
+  "financeservice": {
+    "dockerfile": "services/finance/FinanceService/Dockerfile",
+    "suites": [
+      {
+        "id": "FinanceService.Common.Unit.Tests",
+        "kind": "trx",
+        "project": "services/finance/FinanceService.Common.Unit.Tests/FinanceService.Common.Unit.Tests.csproj"
+      },
+      {
+        "id": "FinanceService.Unit.Tests",
+        "kind": "trx",
+        "project": "services/finance/FinanceService.Unit.Tests/FinanceService.Unit.Tests.csproj"
+      }
+    ]
+  },
+  "financeservice-dbdeployment": {
+    "dockerfile": "services/finance/FinanceService.Db.Cli/Dockerfile",
+    "suites": [],
+    "testPolicy": "No independent unit suite; compile SQL project and CLI, then scan and sign the migration image."
+  },
+  "frontendcustomerorderstatus": {
+    "dockerfile": "services/frontendcustomerorderstatus/FrontendCustomerOrderStatus/Dockerfile",
+    "suites": [
+      {
+        "id": "FrontendCustomerOrderStatus.Unit.Tests",
+        "kind": "trx",
+        "project": "services/frontendcustomerorderstatus/FrontendCustomerOrderStatus.Unit.Tests/FrontendCustomerOrderStatus.Unit.Tests.csproj"
+      },
+      {
+        "id": "frontendcustomerorderstatus-client",
+        "kind": "vitest"
+      }
+    ]
+  },
+  "frontendkitchenmonitor": {
+    "dockerfile": "services/frontendkitchenmonitor/FrontendKitchenMonitor/Dockerfile",
+    "suites": [
+      {
+        "id": "FrontendKitchenMonitor.Unit.Tests",
+        "kind": "trx",
+        "project": "services/frontendkitchenmonitor/FrontendKitchenMonitor.Unit.Tests/FrontendKitchenMonitor.Unit.Tests.csproj"
+      },
+      {
+        "id": "frontendkitchenmonitor-client",
+        "kind": "vitest"
+      }
+    ]
+  },
+  "frontendselfservicepos": {
+    "dockerfile": "services/frontendselfservicepos/FrontendSelfServicePos/Dockerfile",
+    "suites": [
+      {
+        "id": "FrontendSelfServicePos.Unit.Tests",
+        "kind": "trx",
+        "project": "services/frontendselfservicepos/FrontendSelfServicePos.Unit.Tests/FrontendSelfServicePos.Unit.Tests.csproj"
+      },
+      {
+        "id": "frontendselfservicepos-client",
+        "kind": "vitest"
+      }
+    ]
+  },
+  "kitchenservice": {
+    "dockerfile": "services/kitchen/KitchenService/Dockerfile",
+    "suites": [
+      {
+        "id": "KitchenService.Common.Unit.Tests",
+        "kind": "trx",
+        "project": "services/kitchen/KitchenService.Common.Unit.Tests/KitchenService.Common.Unit.Tests.csproj"
+      },
+      {
+        "id": "KitchenService.Unit.Tests",
+        "kind": "trx",
+        "project": "services/kitchen/KitchenService.Unit.Tests/KitchenService.Unit.Tests.csproj"
+      }
+    ]
+  },
+  "orderservice": {
+    "dockerfile": "services/order/OrderService/Dockerfile",
+    "suites": [
+      {
+        "id": "OrderService.Unit.Tests",
+        "kind": "trx",
+        "project": "services/order/OrderService.Unit.Tests/OrderService.Unit.Tests.csproj"
+      }
+    ]
+  },
+  "orderservice-actors": {
+    "dockerfile": "services/order/OrderService.Actors/Dockerfile",
+    "suites": [
+      {
+        "id": "OrderService.Actors.Unit.Tests",
+        "kind": "trx",
+        "project": "services/order/OrderService.Actors.Unit.Tests/OrderService.Actors.Unit.Tests.csproj"
+      }
+    ]
+  }
+}

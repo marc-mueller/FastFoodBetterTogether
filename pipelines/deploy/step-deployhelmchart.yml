@@ -18,22 +18,44 @@ parameters:
   - name: installKubectl
     type: boolean
     default: true
+  - name: resolveImageDigests
+    type: boolean
+    default: true
   - name: helmVersion
     type: string
-    default: latest
+    default: 4.2.3
   - name: kubectlVersion
     type: string
-    default: latest
-  - name: createNamespace
-    type: boolean
-    default: false
+    default: 1.35.7
   - name: condition
     type: string
     default: 'succeeded()'
 
+  - name: signatureVerification
+    type: string
+    default: required
+    values: [required, off]
+  - name: releaseEvidenceDirectory
+    type: string
+    default: '$(Pipeline.Workspace)/CIBuild/release-evidence'
+  - name: producerRun
+    type: string
+    default: '$(resources.pipeline.CIBuild.runID)'
+  - name: producerPipeline
+    type: string
+    default: '$(resources.pipeline.CIBuild.pipelineID)'
+  - name: producerCommit
+    type: string
+    default: '$(resources.pipeline.CIBuild.sourceCommit)'
+  - name: runOnHost
+    type: boolean
+    default: false
+
 steps:
   - ${{ if eq(parameters.installKubectl, true) }}:
     - task: KubectlInstaller@0
+      ${{ if eq(parameters.runOnHost, true) }}:
+        target: host
       displayName: 'Install Kubectl ${{ parameters.kubectlVersion }}'
       condition: ${{ parameters.condition }}
       inputs:
@@ -41,33 +63,129 @@ steps:
 
   - ${{ if eq(parameters.installHelm, true) }}:
     - task: HelmInstaller@1
+      ${{ if eq(parameters.runOnHost, true) }}:
+        target: host
       displayName: 'Install Helm ${{ parameters.helmVersion }}'
       condition: ${{ parameters.condition }}
       inputs:
         helmVersionToInstall: '${{ parameters.helmVersion }}'
-  
-  - ${{ if eq(parameters.createNamespace, true) }}:
-    - task: Kubernetes@1
-      displayName: 'Create Namespace'
+
+  - ${{ if eq(parameters.resolveImageDigests, true) }}:
+    - bash: |
+        set -euo pipefail
+
+        python3 '$(Build.SourcesDirectory)/pipelines/scripts/release.py' resolve \
+          --directory '${{ parameters.releaseEvidenceDirectory }}' --service '${{ parameters.releaseName }}' \
+          --run '${{ parameters.producerRun }}' --pipeline '${{ parameters.producerPipeline }}' \
+          --commit '${{ parameters.producerCommit }}' --mode '${{ parameters.signatureVerification }}'
+      ${{ if eq(parameters.runOnHost, true) }}:
+        target: host
+      displayName: 'Resolve digests from the exact approved producer/run'
       condition: ${{ parameters.condition }}
-      inputs:
-        connectionType: 'Kubernetes Service Connection'
-        kubernetesServiceEndpoint: ${{ parameters.kubernetesDeploymentServiceConnection }}
-        command: create
-        arguments: 'namespace ${{ parameters.clusterNamespace }}'
+
+  - ${{ if eq(parameters.resolveImageDigests, false) }}:
+    - bash: |
+        set -euo pipefail
+
+        [[ '${{ parameters.signatureVerification }}' == off ]] || { echo 'Historical tag baseline requires explicit signatureVerification: off; select an approved digest baseline for required mode.' >&2; exit 1; }
+        FASTFOOD_VALUES_FILE='${{ parameters.releaseValuesFile }}'
+        # PR initialization intentionally installs the latest successful main
+        # build by its stable version tag. Empty digest values make each chart
+        # use image.repository:image.tag without leaving unresolved tokens.
+        for FASTFOOD_TOKEN in \
+          '__imageDigest__' \
+          '__actorsImageDigest__' \
+          '__dbDeployImageDigest__'; do
+          FASTFOOD_TOKEN="$FASTFOOD_TOKEN" FASTFOOD_TOKEN_VALUE='""' \
+            perl -pi -e 's/\Q$ENV{FASTFOOD_TOKEN}\E/$ENV{FASTFOOD_TOKEN_VALUE}/g' \
+            "$FASTFOOD_VALUES_FILE"
+        done
+      ${{ if eq(parameters.runOnHost, true) }}:
+        target: host
+      displayName: 'Use stable image version tags'
+      condition: ${{ parameters.condition }}
 
   - template: ../general/step-tokenizer.yml
     parameters:
       filePattern: '${{ parameters.releaseValuesFile }}'
       secrets: ${{ parameters.tokenizerSecrets }}
       condition: ${{ parameters.condition }}
+
+  - bash: |
+      set -euo pipefail
+      echo 'Signature verification mode: ${{ parameters.signatureVerification }}'
+      if [[ '${{ lower(parameters.resolveImageDigests) }}' == true || '${{ parameters.signatureVerification }}' == required ]]; then
+        FASTFOOD_VENV='$(Agent.TempDirectory)/fastfood-verifier-$(System.JobId)'
+        python3 -m venv "$FASTFOOD_VENV"
+        "$FASTFOOD_VENV/bin/pip" install --disable-pip-version-check -r '$(Build.SourcesDirectory)/pipelines/scripts/requirements.txt'
+        # Do not log rendered values: demo charts may contain Secrets.
+        umask 077
+        helm template '${{ parameters.releaseName }}' '${{ parameters.chartPath }}' \
+          --namespace '${{ parameters.clusterNamespace }}' --values '${{ parameters.releaseValuesFile }}' --skip-tests \
+          > '$(Agent.TempDirectory)/fastfood-rendered-$(System.JobId).yaml'
+        "$FASTFOOD_VENV/bin/python" '$(Build.SourcesDirectory)/pipelines/scripts/release.py' subjects \
+          --rendered '$(Agent.TempDirectory)/fastfood-rendered-$(System.JobId).yaml' \
+          --directory '${{ parameters.releaseEvidenceDirectory }}' \
+          --external '$(Build.SourcesDirectory)/pipelines/security/external-images.json' \
+          --output '$(Agent.TempDirectory)/fastfood-subjects-$(System.JobId).txt'
+        if [[ '${{ parameters.signatureVerification }}' == required ]]; then
+          bash '$(Build.SourcesDirectory)/pipelines/scripts/notation.sh' verify \
+            '$(Agent.TempDirectory)/fastfood-subjects-$(System.JobId).txt' \
+            '$(Build.SourcesDirectory)/pipelines/signing/trust.json' \
+            '$(Agent.TempDirectory)/fastfood-verification-$(System.JobId).json'
+        fi
+      fi
+      if [[ '${{ parameters.signatureVerification }}' == off ]]; then
+        echo 'Explicit classroom compatibility: signature checks are OFF. Images are not asserted to be signed.'
+      fi
+    ${{ if eq(parameters.runOnHost, true) }}:
+      target: host
+    displayName: 'Verify exact rendered deployment subjects'
+    condition: ${{ parameters.condition }}
+
+  # The long-lived build-agent image may still contain Helm 3 while a newer
+  # image is being rolled out with Helm 4. Select the equivalent rollback and
+  # wait flags for the Helm binary this job will actually execute.
+  - bash: |
+      set -euo pipefail
+
+      helm version --short | {
+        read -r FASTFOOD_HELM_VERSION
+        if [[ ! "${FASTFOOD_HELM_VERSION}" =~ ^v?([0-9]+) ]]; then
+          echo "Unable to parse Helm version: ${FASTFOOD_HELM_VERSION}" >&2
+          exit 1
+        fi
+
+        case "${BASH_REMATCH[1]}" in
+          3)
+            FASTFOOD_HELM_SAFETY_ARGS='--atomic --wait --wait-for-jobs'
+            ;;
+          4)
+            # Helm 4 replaced --atomic and its legacy waiter avoids the watcher
+            # regression that can leave healthy Deployments reported InProgress.
+            FASTFOOD_HELM_SAFETY_ARGS='--rollback-on-failure --wait=legacy --wait-for-jobs'
+            ;;
+          *)
+            echo "Unsupported Helm version: ${FASTFOOD_HELM_VERSION}" >&2
+            exit 1
+            ;;
+        esac
+
+        echo "Using Helm ${FASTFOOD_HELM_VERSION} with ${FASTFOOD_HELM_SAFETY_ARGS}"
+        echo "##vso[task.setvariable variable=fastFoodHelmSafetyArgs]${FASTFOOD_HELM_SAFETY_ARGS}"
+      }
+    ${{ if eq(parameters.runOnHost, true) }}:
+      target: host
+    displayName: 'Select Helm-compatible deployment flags'
+    condition: ${{ parameters.condition }}
   
   # Helm deploy - with proper condition based on params
-  - task: HelmDeploy@0
+  - task: HelmDeploy@1
+    ${{ if eq(parameters.runOnHost, true) }}:
+      target: host
     displayName: 'Helm upgrade ${{ parameters.releaseName }}'
-    # If deployOnlyIfNotExist is true, only deploy when release doesn't exist
-    # Otherwise, use the generic condition parameter
     condition: ${{ parameters.condition }}
+    retryCountOnTaskFailure: 2
     inputs:
       connectionType: 'Kubernetes Service Connection'
       kubernetesServiceConnection: ${{ parameters.kubernetesDeploymentServiceConnection }}
@@ -78,3 +196,37 @@ steps:
       releaseName: ${{ parameters.releaseName }}
       valueFile: ${{ parameters.releaseValuesFile }}
       install: true
+      # The version-aware arguments above own wait behavior; prevent the task
+      # from injecting an additional bare --wait flag.
+      waitForExecution: false
+      arguments: '$(fastFoodHelmSafetyArgs) --timeout 10m --history-max 10 --cleanup-on-fail'
+
+  - ${{ if eq(parameters.signatureVerification, 'required') }}:
+    - task: Kubernetes@1
+      ${{ if eq(parameters.runOnHost, true) }}:
+        target: host
+      displayName: 'Authenticate for deployed image identity check'
+      condition: ${{ parameters.condition }}
+      inputs:
+        connectionType: 'Kubernetes Service Connection'
+        kubernetesServiceEndpoint: ${{ parameters.kubernetesDeploymentServiceConnection }}
+        command: login
+    - bash: |
+        set -euo pipefail
+        kubectl --namespace '${{ parameters.clusterNamespace }}' get pods \
+          -l 'app.kubernetes.io/instance=${{ parameters.releaseName }}' -o json \
+          > '$(Agent.TempDirectory)/fastfood-pods-$(System.JobId).json'
+        python3 '$(Build.SourcesDirectory)/pipelines/scripts/release.py' deployed \
+          --pods '$(Agent.TempDirectory)/fastfood-pods-$(System.JobId).json' \
+          --expected '$(Agent.TempDirectory)/fastfood-subjects-$(System.JobId).txt.all.json' \
+          --directory '${{ parameters.releaseEvidenceDirectory }}'
+      ${{ if eq(parameters.runOnHost, true) }}:
+        target: host
+      displayName: 'Check running index/platform image identity'
+      condition: ${{ parameters.condition }}
+  - bash: |
+      rm -f '$(Agent.TempDirectory)/fastfood-rendered-$(System.JobId).yaml'
+    ${{ if eq(parameters.runOnHost, true) }}:
+      target: host
+    displayName: 'Remove rendered values containing possible demo Secrets'
+    condition: always()

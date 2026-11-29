@@ -1,0 +1,14 @@
+{
+  "Name": "FastFood Container Signer",
+  "IsCustom": true,
+  "Description": "Read the public signing certificate/key and request remote signatures. No export, secret read, or provisioning rights.",
+  "Actions": [],
+  "NotActions": [],
+  "DataActions": [
+    "Microsoft.KeyVault/vaults/certificates/read",
+    "Microsoft.KeyVault/vaults/keys/read",
+    "Microsoft.KeyVault/vaults/keys/sign/action"
+  ],
+  "NotDataActions": [],
+  "AssignableScopes": ["/subscriptions/REPLACE_SUBSCRIPTION/resourceGroups/REPLACE_SIGNING_RESOURCE_GROUP"]
+}

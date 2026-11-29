@@ -1,3 +1,5 @@
+> Historical record of the initial migration. For the current implementation and setup, see [the Better Together guide](pipelines/README.md).
+
 # PR Feedback Implementation Summary
 
 This document summarizes the changes made in response to PR feedback from @marc-mueller.

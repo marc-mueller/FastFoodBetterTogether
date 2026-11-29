@@ -1,0 +1,8 @@
+# A trace-only exercise; no log or metrics backend is deployed by this overlay.
+observability:
+  useTracingExporter: otlp
+  useMetricsExporter: none
+  useLogExporter: ansiconsole
+  samplerType: AlwaysOnSampler
+  otlpExporter:
+    endpoint: http://otel-collector:4317

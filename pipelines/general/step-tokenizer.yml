@@ -24,6 +24,7 @@ parameters:
 
 steps:
   - script: |
+      set -eu
       echo "Tokenizing files matching pattern: ${{ parameters.filePattern }}"
       if [ -f "${{ parameters.filePattern }}" ]; then
         files="${{ parameters.filePattern }}"
@@ -38,18 +39,21 @@ steps:
         for token in $tokens; do
           # Remove leading and trailing underscores to get the variable name
           varname=$(echo $token | sed 's/^__//;s/__$//')
-          value=$(printenv "$varname")
-          if [ -z "$value" ]; then
-            # Try uppercase variant (Azure Pipelines exposes env vars as uppercase)
-            value=$(printenv "$(echo $varname | tr '[:lower:]' '[:upper:]')")
-          fi
-          if [ -n "$value" ]; then
-            echo "Replacing $token with value of $varname: $value"
-            # Use perl for in-place replacement (handles special chars)
-            perl -pi -e "s/$token/$value/g" "$file"
+          # printenv's exit status distinguishes an unset variable from an
+          # intentionally empty value (e.g. the stable image repository prefix).
+          if value=$(printenv "$varname"); then
+            :
+          elif value=$(printenv "$(echo "$varname" | tr '[:lower:]' '[:upper:]')"); then
+            : # Azure Pipelines exposes non-secret variables as uppercase.
           else
-            echo "No environment variable found for $token ($varname), skipping."
+            echo "##vso[task.logissue type=error]No environment variable found for $token ($varname)." >&2
+            exit 1
           fi
+          echo "Replacing $token from environment variable $varname"
+          # Read the replacement from the environment so it is neither logged
+          # nor interpreted as Perl code when it contains metacharacters.
+          FASTFOOD_TOKEN="$token" FASTFOOD_TOKEN_VALUE="$value" \
+            perl -pi -e 's/\Q$ENV{FASTFOOD_TOKEN}\E/$ENV{FASTFOOD_TOKEN_VALUE}/g' "$file"
         done
       done
     displayName: Tokenize files

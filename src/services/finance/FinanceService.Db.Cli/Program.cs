@@ -9,6 +9,7 @@ internal class Program
         
         var deployCommand = DeployDbSchemaCommand.Create();
         rootCommand.Subcommands.Add(deployCommand);
+        rootCommand.Subcommands.Add(WaitForDatabaseCommand.Create());
 
         return rootCommand.Parse(args).Invoke();
     }

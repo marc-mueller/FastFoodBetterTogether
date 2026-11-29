@@ -1,0 +1,27 @@
+parameters:
+  - name: pullRequestNumber
+    type: string
+  - name: metadataOnly
+    type: string
+    default: 'false'
+
+jobs:
+  - job: workitemcheck
+    displayName: Validate linked Azure Boards work items
+    pool:
+      vmImage: ubuntu-24.04
+    steps:
+      - checkout: self
+      - task: GetGitHubToken@1
+        inputs:
+          gitHubConnection: '$(githubServiceConnection)'
+          variableName: GitHubToken
+      - bash: python3 pipelines/scripts/github-pr.py work-items
+        displayName: Check AB references and work item descriptions
+        env:
+          GITHUB_TOKEN: $(GitHubToken)
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+          FASTFOOD_CONTEXT: fastfood-wi-content-check
+          FASTFOOD_COMMIT: $(Build.SourceVersion)
+          FASTFOOD_PR_NUMBER: ${{ parameters.pullRequestNumber }}
+          FASTFOOD_METADATA_ONLY: ${{ parameters.metadataOnly }}

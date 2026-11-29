@@ -1,10 +1,16 @@
 image:
-  repository: __azureContainerRegistry__/financeservice
-  dbdeployclirepository: __azureContainerRegistry__/financeservice-dbdeployment
+  repository: __azureContainerRegistry__/__imageRepositoryPrefix__financeservice
+  dbdeployclirepository: __azureContainerRegistry__/__imageRepositoryPrefix__financeservice-dbdeployment
   tag: __artifactVersion__
+  digest: __imageDigest__
+  dbDeployDigest: __dbDeployImageDigest__
 database:
   connectionString: __connectionString__
   useInMemoryDatabase: false
+  existingSecret: ""
+  createSecret: false
+migration:
+  enabled: true
 workloadIdentity:
   enabled: true
   provider: "Azure"
@@ -17,3 +23,9 @@ deployWorkloadIdentity:
   azure:
     clientId: "__deployWorkloadIdentityClientId__"
     name: "__deployWorkloadIdentityName__"
+# PR initialization owns this ServiceAccount because the stable chart's
+# pre-install migration hook needs it before Helm creates ordinary resources.
+# The current chart reuses the same identity for its non-hook migration Job.
+deployServiceAccount:
+  create: false
+  name: financeservice-deployment

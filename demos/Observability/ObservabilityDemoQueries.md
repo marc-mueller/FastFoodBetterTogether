@@ -74,11 +74,30 @@ Your logs support pipeline field filters (after the pipe). Use `{label=...} | de
 4) Error volume split by service (top 5)
 - `topk(5, sum by (service_name) ( count_over_time({service_name=~".+"} | detected_level=~"(Error|Critical|Fatal)" [5m]) ))`
 
-Tip: Use the derived TraceID (if present) to jump to Jaeger traces from logs.
+Tip: Use the derived TraceID (if present) to jump to Tempo traces from logs.
 
-## Traces (Jaeger)
+## Traces (Tempo / TraceQL)
 
-- Use Grafana Explore with the Jaeger datasource. Filter by Service and Operation, then investigate long spans or error-tagged spans.
+Open [Grafana Explore](https://grafana.localtest.me/grafana/explore) and select
+**Tempo**. Tempo is the storage/query backend; it has no separate Jaeger-style UI.
+Use the last 15 minutes, generate a new order, and try:
+
+```traceql
+{ resource.service.name = "OrderService" }
+{ status = error }
+{ duration > 500ms }
+{ span.feature.LoyaltyProgram.enabled = true }
+{ span.feature.AutoPrioritization.action = "queue_reordered" }
+```
+
+Open a trace to inspect cross-service spans. The Logs link follows `trace_id`
+to Loki, and Prometheus exemplars link back to the same Tempo datasource.
+The local stack retains trace blocks for one hour and clears its temporary
+trace store when Tempo stops. See [the setup guide](README.md) for verification
+and the small-cluster Kubernetes exercise.
+
+
+- Use Grafana Explore with the **Tempo** datasource. Use the Search builder or the TraceQL examples below.
 
 Troubleshooting
 - If a query returns no data, use Explore to confirm label keys like `http_response_status_code`, `service`, or route labels. Adjust queries accordingly.

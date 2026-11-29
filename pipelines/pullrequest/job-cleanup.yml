@@ -1,0 +1,54 @@
+parameters:
+  - name: pullRequestNumber
+    type: string
+
+jobs:
+  - job: prCleanup
+    displayName: 'PR Cleanup'
+
+    pool:
+      ${{ if eq(variables['poolMode'], 'HostedAgent') }}:
+        vmImage: ${{ variables['poolVmImage'] }}
+      ${{ if ne(variables['poolMode'], 'HostedAgent') }}:
+        name: ${{ variables['buildPoolName'] }}
+    steps:
+    - checkout: self
+    - task: GetGitHubToken@1
+      inputs:
+        gitHubConnection: '$(githubServiceConnection)'
+        variableName: GitHubToken
+    - bash: python3 pipelines/scripts/github-pr.py validate-cleanup
+      displayName: Verify the PR is closed in GitHub before cleanup
+      env:
+        GITHUB_TOKEN: $(GitHubToken)
+        FASTFOOD_PR_NUMBER: ${{ parameters.pullRequestNumber }}
+    # Azure resources are not namespace-scoped and must be removed explicitly.
+    # Each delete is idempotent, and always() lets the remaining cleanup steps
+    # run even if one resource reports an error.
+    - template: ../deploy/step-deletedbazuresql.yml
+      parameters:
+        AzureSubscription: '$(azureSubscription)'
+        ResourceGroup: '$(azureResourceGroup)'
+        AzureSqlName: '$(sqlServerName)'
+        DbName: 'FastFoodFinance-pr$(validatedPullRequestId)'
+        condition: and(always(), eq(variables['prIdValidated'], 'true'))
+    - template: ../deploy/step_deleteazuremanagedidentity.yml
+      parameters:
+        AzureSubscription: '$(azureSubscription)'
+        ManagedIdentity: 'financeservice-pr-$(validatedPullRequestId)-smi'
+        ManagedIdentityResourceGroup: '$(azureResourceGroup)'
+        condition: and(always(), eq(variables['prIdValidated'], 'true'))
+    - template: ../deploy/step_deleteazuremanagedidentity.yml
+      parameters:
+        AzureSubscription: '$(azureSubscription)'
+        ManagedIdentity: 'financeservice-pr-$(validatedPullRequestId)-dmi'
+        ManagedIdentityResourceGroup: '$(azureResourceGroup)'
+        condition: and(always(), eq(variables['prIdValidated'], 'true'))
+    - task: Kubernetes@1
+      displayName: 'Delete PR Kubernetes Namespace'
+      condition: and(always(), eq(variables['prIdValidated'], 'true'))
+      inputs:
+        connectionType: 'Kubernetes Service Connection'
+        kubernetesServiceEndpoint: $(kubernetesDeploymentServiceConnection)
+        command: delete
+        arguments: 'namespace pr-$(validatedPullRequestId) --ignore-not-found=true --wait=false'

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["image", "serviceAccount", "resources", "securityContext"],
+  "properties": {
+    "replicaCount": { "type": "integer", "minimum": 1 },
+    "image": {
+      "type": "object",
+      "required": ["repository", "dbdeployclirepository", "pullPolicy"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "dbdeployclirepository": { "type": "string", "minLength": 1 },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] },
+        "tag": { "type": "string" },
+        "digest": { "type": "string", "pattern": "^$|^sha256:[a-f0-9]{64}$" },
+        "dbDeployDigest": { "type": "string", "pattern": "^$|^sha256:[a-f0-9]{64}$" }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "properties": { "automount": { "type": "boolean" } }
+    },
+    "ingress": {
+      "type": "object",
+      "properties": { "enabled": { "type": "boolean" } }
+    },
+    "resources": {
+      "type": "object",
+      "required": ["requests", "limits"]
+    },
+    "securityContext": {
+      "type": "object",
+      "required": ["allowPrivilegeEscalation", "readOnlyRootFilesystem", "runAsNonRoot"]
+    },
+    "podDisruptionBudget": {
+      "type": "object",
+      "properties": { "enabled": { "type": "boolean" } }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": { "enabled": { "type": "boolean" } }
+    },
+    "migration": {
+      "type": "object",
+      "required": ["enabled", "backoffLimit", "activeDeadlineSeconds", "waitForJob"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "backoffLimit": { "type": "integer", "minimum": 0 },
+        "activeDeadlineSeconds": { "type": "integer", "minimum": 1 },
+        "waitForJob": {
+          "type": "object",
+          "required": ["enabled", "image", "tokenExpirationSeconds", "resources"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "tokenExpirationSeconds": { "type": "integer", "minimum": 600 },
+            "image": {
+              "type": "object",
+              "required": ["repository", "digest", "pullPolicy"],
+              "properties": {
+                "repository": { "type": "string", "minLength": 1 },
+                "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+                "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+              }
+            },
+            "resources": {
+              "type": "object",
+              "required": ["requests", "limits"]
+            }
+          }
+        }
+      }
+    },
+    "database": {
+      "type": "object",
+      "required": ["connectionString", "useInMemoryDatabase", "existingSecret", "createSecret"],
+      "properties": {
+        "connectionString": { "type": "string" },
+        "useInMemoryDatabase": { "type": "boolean" },
+        "existingSecret": { "type": "string" },
+        "existingSecretKey": { "type": "string", "pattern": "^[a-zA-Z0-9._-]+$" },
+        "createSecret": { "type": "boolean" }
+      }
+    }
+  }
+}

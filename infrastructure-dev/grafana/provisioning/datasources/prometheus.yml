@@ -5,13 +5,10 @@ datasources:
     uid: prometheus-metrics
     type: prometheus
     url: http://prometheus:9090
+    access: proxy
     editable: true
     isDefault: true
     jsonData:
       exemplarTraceIdDestinations:
-        - datasourceUid: jaeger-traces
+        - datasourceUid: tempo-traces
           name: trace_id
-
-        - url: http://localhost:8080/jaeger/ui/trace/$${__value.raw}
-          name: trace_id
-          urlDisplayLabel: View in Jaeger UI

@@ -1,0 +1,33 @@
+# Keep upstream template callers compatible while reporting to GitHub.
+parameters:
+  - name: pullRequestId
+    type: string
+    default: '$(System.PullRequest.PullRequestNumber)'
+  - name: commitSha
+    type: string
+    default: '$(Build.SourceVersion)'
+  - name: contextName
+    type: string
+  - name: state
+    type: string
+  - name: description
+    type: string
+  - name: targetUrl
+    type: string
+    default: ''
+  - name: genre
+    type: string
+    default: '' # Azure Repos compatibility; GitHub uses the context name.
+  - name: condition
+    type: string
+    default: succeeded()
+steps:
+  - template: step-setgithubstatus.yml
+    parameters:
+      pullRequestId: ${{ parameters.pullRequestId }}
+      commitSha: ${{ parameters.commitSha }}
+      contextName: ${{ parameters.contextName }}
+      state: ${{ parameters.state }}
+      description: ${{ parameters.description }}
+      targetUrl: ${{ parameters.targetUrl }}
+      condition: ${{ parameters.condition }}

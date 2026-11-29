@@ -4,9 +4,7 @@ trigger: none
 
 pr:
   branches:
-    include:
-      - main
-      - release/*
+    include: [main, release/*]
 
 resources:
   pipelines:
@@ -40,7 +38,7 @@ variables:
   - template: config/var-pool.yml
   - template: config/var-commonvariables.yml
   - template: config/var-commonvariables-release.yml
-  - group: fastfood-releasesecrets  
+  - group: fastfood-releasesecrets
 
 stages:
   - stage: initprenv
@@ -58,12 +56,14 @@ stages:
             demands:
             - Priority -equals High
         variables:
+        - name: imageRepositoryPrefix
+          value: "" # Stable main baseline, never pr/ candidate images.
         - name: stagename
           value: pr
         - name: namespace
           value: $(stagename)-$(System.PullRequest.PullRequestNumber)
         - name: redisDB
-          value: $[counter(format('{0:yyyyMM}', pipeline.startTime), 3)]
+          value: ''   # computed from PR ID in the first step; DBs 0-2 are reserved, uses range 3-15
         strategy:
           runOnce:
             deploy:
@@ -71,24 +71,21 @@ stages:
                 - script: |
                     echo "##vso[build.updatebuildnumber]$(namespace)"
                   displayName: 'Update Build Number'
-                # Setup Helm authentication
-                - task: HelmDeploy@0
-                  displayName: 'Setup Helm Authentication'
-                  inputs:
-                    connectionType: 'Kubernetes Service Connection'
-                    kubernetesServiceConnection: $(kubernetesDeploymentServiceConnection)
-                    command: 'login'
-                  condition: succeeded()
-
+                - template: deploy/step-bootstrapprnamespace.yml
+                  parameters:
+                    kubernetesDeploymentServiceConnection: '$(kubernetesDeploymentServiceConnection)'
+                    pullRequestId: '$(System.PullRequest.PullRequestNumber)'
                 # Check if releases exist in one step
                 - bash: |
+                    set -eu
                     # Define all releases to check
                     RELEASES=("daprenv" "orderservice" "kitchenservice" "financeservice" "frontendcustomerorderstatus" "frontendkitchenmonitor" "frontendselfservicepos")
-                    
-                    # Get list of existing releases in the namespace
-                    echo "Checking for existing Helm releases in namespace $(namespace)..."
-                    EXISTING_RELEASES=$(helm list -n $(namespace) -q)
-                    
+
+                    # Only completed deployments count as initialized. A failed
+                    # baseline must be retried after fixing its configuration.
+                    echo "Checking for deployed Helm releases in namespace $(namespace)..."
+                    EXISTING_RELEASES=$(helm list -n $(namespace) --deployed -q)
+
                     # Check each release and set variables
                     for RELEASE in "${RELEASES[@]}"
                     do
@@ -101,9 +98,9 @@ stages:
                       fi
                     done
                   displayName: 'Check Existing Helm Releases'
-                
+
                 - checkout: self
-                  sparseCheckoutDirectories: pipelines/config/pr/dapr pipelines/config/pr/finance pipelines/config/pr/frontendcustomerorderstatus pipelines/config/pr/frontendkitchenmonitor pipelines/config/pr/frontendselfservicepos pipelines/config/pr/kitchen pipelines/config/pr/order
+
                 - download: CIBuildTargetInfrastructure
                   condition: and(succeeded(), not(eq(variables['daprenv_EXISTS'], 'true')))
                 - download: CIBuildOrderService
@@ -118,7 +115,7 @@ stages:
                   condition: and(succeeded(), not(eq(variables['frontendkitchenmonitor_EXISTS'], 'true')))
                 - download: CIBuildFrontendSelfServicePos
                   condition: and(succeeded(), not(eq(variables['frontendselfservicepos_EXISTS'], 'true')))
-                
+
                 - template: deploy/step-deployhelmchart.yml
                   parameters:
                     kubernetesDeploymentServiceConnection: '$(kubernetesDeploymentServiceConnection)'
@@ -131,8 +128,9 @@ stages:
                     condition: and(succeeded(), not(eq(variables['daprenv_EXISTS'], 'true')))
                     installHelm: false
                     installKubectl: false
-                    createNamespace: true
-                
+                    resolveImageDigests: false
+                    signatureVerification: off # Historical successful main baseline; not a signed PR candidate.
+
                 - script: |
                     echo "##vso[task.setvariable variable=artifactVersion]$(RESOURCES.PIPELINE.CIBUILDORDERSERVICE.RUNNAME)"
                   displayName: 'Update artifact Version for Order Service for tokenizer task'
@@ -146,7 +144,9 @@ stages:
                     condition: and(succeeded(), not(eq(variables['orderservice_EXISTS'], 'true')))
                     installHelm: false
                     installKubectl: false
-                
+                    resolveImageDigests: false
+                    signatureVerification: off # Historical successful main baseline; not a signed PR candidate.
+
                 - script: |
                     echo "##vso[task.setvariable variable=artifactVersion]$(RESOURCES.PIPELINE.CIBUILDKITCHENSERVICE.RUNNAME)"
                   displayName: 'Update artifact Version for Kitchen Service for tokenizer task'
@@ -160,7 +160,9 @@ stages:
                     condition: and(succeeded(), not(eq(variables['kitchenservice_EXISTS'], 'true')))
                     installHelm: false
                     installKubectl: false
-                
+                    resolveImageDigests: false
+                    signatureVerification: off # Historical successful main baseline; not a signed PR candidate.
+
                 - script: |
                     echo "##vso[task.setvariable variable=artifactVersion]$(RESOURCES.PIPELINE.CIBUILDFINANCESERVICE.RUNNAME)"
                   displayName: 'Update artifact Version for Finance Service for tokenizer task'
@@ -197,12 +199,47 @@ stages:
                     DeploymentManagedidentity: 'financeservice-$(namespace)-dmi'
                     SetupBackup: false
                 - script: |
-                    echo "##vso[task.setvariable variable=connectionString]Server=$(sqlServerName).database.windows.net,1433;Database=FastFoodFinance-pr$(System.PullRequest.PullRequestNumber);TrustServerCertificate=True;"
+                    # Finance 1.0.1 supplies the workload-identity access token
+                    # through its DacFx IUniversalAuthProvider. Do not also set
+                    # SqlClient's Authentication keyword: combining both auth
+                    # mechanisms prevents DacFx from opening the connection.
+                    echo "##vso[task.setvariable variable=connectionString]Server=$(sqlServerName).database.windows.net,1433;Database=FastFoodFinance-pr$(System.PullRequest.PullRequestNumber);Encrypt=True;TrustServerCertificate=False;"
                     echo "##vso[task.setvariable variable=serviceWorkloadIdentityClientId]$(AzureIdentity.ClientId)"
                     echo "##vso[task.setvariable variable=serviceWorkloadIdentityName]$(AzureIdentity.Name)"
                     echo "##vso[task.setvariable variable=deployWorkloadIdentityClientId]$(DeploymentAzureIdentity.ClientId)"
                     echo "##vso[task.setvariable variable=deployWorkloadIdentityName]$(DeploymentAzureIdentity.Name)"
                   displayName: 'Set Finance Service deployment variables'
+                # The stable 1.0.1 chart runs its database migration as a
+                # pre-install hook. Hook resources execute before ordinary
+                # chart resources, so its deployment ServiceAccount must exist
+                # before Helm starts. Keep this PR-scoped identity external to
+                # the release so failed-install cleanup and Helm retries cannot
+                # remove it between attempts.
+                - task: Kubernetes@1
+                  displayName: 'Bootstrap Finance migration workload identity'
+                  condition: and(succeeded(), not(eq(variables['financeservice_EXISTS'], 'true')))
+                  inputs:
+                    connectionType: 'Kubernetes Service Connection'
+                    kubernetesServiceEndpoint: '$(kubernetesDeploymentServiceConnection)'
+                    namespace: '$(namespace)'
+                    command: apply
+                    useConfigurationFile: true
+                    configurationType: inline
+                    arguments: '--server-side --field-manager=fastfood-pr-bootstrap'
+                    inline: |
+                      apiVersion: v1
+                      kind: ServiceAccount
+                      metadata:
+                        name: financeservice-deployment
+                        namespace: $(namespace)
+                        labels:
+                          app.kubernetes.io/name: financeservice
+                          app.kubernetes.io/component: database-migration
+                          app.kubernetes.io/part-of: fastfood
+                          app.kubernetes.io/managed-by: azure-pipelines
+                        annotations:
+                          azure.workload.identity/client-id: "$(deployWorkloadIdentityClientId)"
+                      automountServiceAccountToken: false
                 - template: deploy/step-deployhelmchart.yml
                   parameters:
                     kubernetesDeploymentServiceConnection: '$(kubernetesDeploymentServiceConnection)'
@@ -213,7 +250,9 @@ stages:
                     condition: and(succeeded(), not(eq(variables['financeservice_EXISTS'], 'true')))
                     installHelm: false
                     installKubectl: false
-                
+                    resolveImageDigests: false
+                    signatureVerification: off # Historical successful main baseline; not a signed PR candidate.
+
                 - script: |
                     echo "##vso[task.setvariable variable=artifactVersion]$(RESOURCES.PIPELINE.CIBUILDFRONTENDCUSTOMERORDERSTATUS.RUNNAME)"
                   displayName: 'Update artifact Version for Frontend Customer Order Status for tokenizer task'
@@ -227,7 +266,9 @@ stages:
                     condition: and(succeeded(), not(eq(variables['frontendcustomerorderstatus_EXISTS'], 'true')))
                     installHelm: false
                     installKubectl: false
-                
+                    resolveImageDigests: false
+                    signatureVerification: off # Historical successful main baseline; not a signed PR candidate.
+
                 - script: |
                     echo "##vso[task.setvariable variable=artifactVersion]$(RESOURCES.PIPELINE.CIBUILDFRONTENDKITCHENMONITOR.RUNNAME)"
                   displayName: 'Update artifact Version for Frontend Kitchen Monitor for tokenizer task'
@@ -241,7 +282,9 @@ stages:
                     condition: and(succeeded(), not(eq(variables['frontendkitchenmonitor_EXISTS'], 'true')))
                     installHelm: false
                     installKubectl: false
-                
+                    resolveImageDigests: false
+                    signatureVerification: off # Historical successful main baseline; not a signed PR candidate.
+
                 - script: |
                     echo "##vso[task.setvariable variable=artifactVersion]$(RESOURCES.PIPELINE.CIBUILDFRONTENDSELFSERVICEPOS.RUNNAME)"
                   displayName: 'Update artifact Version for Frontend POS for tokenizer task'
@@ -255,4 +298,20 @@ stages:
                     condition: and(succeeded(), not(eq(variables['frontendselfservicepos_EXISTS'], 'true')))
                     installHelm: false
                     installKubectl: false
+                    resolveImageDigests: false
+                    signatureVerification: off # Historical successful main baseline; not a signed PR candidate.
 
+                - template: pullrequest/step-addprcomment.yml
+                  parameters:
+                    commentMarker: 'pr-deployment-urls-$(namespace)'
+                    skipIfExists: true
+                    commentContent: |
+                      ## 🚀 Verify the deployment
+
+                      The PR environment has been deployed. Use the links below to verify:
+
+                      | Frontend | URL |
+                      |----------|-----|
+                      | Self-Service POS | https://selfservicepos.fastfood.$(namespace).aksdemo.4tecture.ch |
+                      | Kitchen Monitor | https://kitchenmonitor.fastfood.$(namespace).aksdemo.4tecture.ch |
+                      | Customer Order Status | https://customerorderstatus.fastfood.$(namespace).aksdemo.4tecture.ch |
