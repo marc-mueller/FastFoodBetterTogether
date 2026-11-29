@@ -17,13 +17,12 @@ first.
 5. CD deploys exact candidate digests and executes Playwright tests. The status
    reporter maps the producer merge SHA to its tested PR head; an older run
    cannot approve a newer push. Try updating the PR while a run is in progress.
-6. Edit the PR description to remove the `AB#` reference, observe the webhook's
-   failed Boards check, then restore it. If you change only the work item in
-   Boards, manually rerun `pr-workitemcheck` with the PR number.
-7. Merge or close the PR. The GitHub `closed` webhook queues `pr-cleanup` from
-   main. It validates the closed PR in GitHub, then removes its SQL database,
-   runtime/deployment identities, and Kubernetes namespace. Verify those
-   resources are gone. Manual cleanup accepts a closed PR number as a fallback.
+6. Edit the PR description to remove the `AB#` reference and rerun
+   `pr-workitemcheck` with `pullRequestNumber`. Observe the failed check, restore
+   the reference, and rerun. The optional edited-event webhook automates this.
+7. Merge or close the PR and run `pr-cleanup` from main with its PR number. It
+   validates the closed PR in GitHub, then removes its SQL database, identities,
+   and Kubernetes namespace. The optional closed-event webhook automates this.
 
 See [container delivery](../../../docs/delivery/README.md) for the accompanying
 image evidence, digest verification, registry isolation, and signing demos.

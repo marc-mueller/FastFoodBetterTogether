@@ -16,7 +16,7 @@ resources:
   containers:
   - container: worker
     image: $(azureContainerRegistry)/fastfood-buildenv:$(NetCoreSdkVersion)
-    endpoint: fastfood-registry-reader
+    endpoint: 4taksDemoAcr
 
 variables:
   - template: config/var-pool.yml
@@ -42,7 +42,7 @@ jobs:
     runDependencyCheck: false # GitHub Dependabot owns dependency alerts.
     dotnetSolutionsOrProjects: ['src/services/finance/FinanceService/FinanceService.csproj', 'src/services/frontendcustomerorderstatus/FrontendCustomerOrderStatus/FrontendCustomerOrderStatus.csproj', 'src/services/frontendkitchenmonitor/FrontendKitchenMonitor/FrontendKitchenMonitor.csproj', 'src/services/frontendselfservicepos/FrontendSelfServicePos/FrontendSelfServicePos.csproj', 'src/services/kitchen/KitchenService/KitchenService.csproj', 'src/services/order/OrderService/OrderService.csproj', 'src/services/order/OrderService.Actors/OrderService.Actors.csproj']
     imagesToScan: ['$(azureContainerRegistry)/financeservice:$(ImageVersionFinance)', '$(azureContainerRegistry)/financeservice-dbdeployment:$(ImageVersionFinance)', '$(azureContainerRegistry)/frontendcustomerorderstatus:$(ImageVersionFrontendCustomerOrderStatus)', '$(azureContainerRegistry)/frontendkitchenmonitor:$(ImageVersionFrontendKitchenMonitor)', '$(azureContainerRegistry)/frontendselfservicepos:$(ImageVersionFrontendSelfServicePos)', '$(azureContainerRegistry)/kitchenservice:$(ImageVersionKitchen)', '$(azureContainerRegistry)/orderservice:$(ImageVersionOrder)', '$(azureContainerRegistry)/orderservice-actors:$(ImageVersionOrder)']
-    containerRegistryServiceConnection: fastfood-registry-reader
+    containerRegistryServiceConnection: 4taksDemoAcr
     feedsToUse: 'config'
     nugetConfigPath: 'nuget.config'
     dotnetBuildConfiguration: 'Release'

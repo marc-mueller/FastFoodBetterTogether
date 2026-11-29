@@ -2,13 +2,11 @@ variables:
 - template: var-signing-aksdemo.yml
 # - name: AzureSubscription
 #   value: 'Microsoft Azure Sponsorship'
-# These are separate identities, enforced with registry repository permissions.
-# The PR publisher can write pr/* only, and has no cache/signing/deployment rights.
+# This project uses its existing registry connection for worker pulls and pushes.
+# pr/* separates candidate image names; this shared identity does not enforce
+# repository-level isolation. Dedicated identities can be provisioned separately.
 - name: azureContainerRegistryServiceConnection
-  ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
-    value: fastfood-pr-publisher
-  ${{ else }}:
-    value: fastfood-build-publisher
+  value: 4taksDemoAcr
 - name: imageRepositoryPrefix
   ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
     value: 'pr/'

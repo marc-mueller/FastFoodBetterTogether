@@ -118,7 +118,7 @@ jobs:
               target: host
               inputs:
                 command: login
-                containerRegistry: fastfood-registry-reader
+                containerRegistry: 4taksDemoAcr
             - download: CIBuild
             - template: step-deployhelmchart.yml
               parameters:

@@ -1,0 +1,23 @@
+# Optional: create this pipeline only after configuring its webhook connection.
+trigger: none
+pr: none
+variables:
+  - template: ../config/var-pool.yml
+  - template: ../config/var-commonvariables.yml
+  - template: ../config/var-commonvariables-release.yml
+  - group: fastfood-releasesecrets
+
+resources:
+  webhooks:
+    - webhook: fastfoodGitHubPrClosed
+      connection: FastfoodGitHubPREventsConnection
+      filters:
+        - path: action
+          value: closed
+        - path: repository.full_name
+          value: marc-mueller/FastFoodBetterTogether
+
+jobs:
+  - template: ../pullrequest/job-cleanup.yml
+    parameters:
+      pullRequestNumber: '${{ parameters.fastfoodGitHubPrClosed.number }}'

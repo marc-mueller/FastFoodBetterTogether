@@ -10,7 +10,8 @@ parameters:
     default: '$(azureContainerRegistry)/buildcache'
   - name: imageSigning
     type: string
-    default: required
+    # Opt in after provisioning the dedicated signing connection and trust.
+    default: 'off'
     values: [required, off]
 
 trigger:
@@ -58,7 +59,7 @@ resources:
   containers:
   - container: worker
     image: $(azureContainerRegistry)/fastfood-buildenv:$(NetCoreSdkVersion)
-    endpoint: fastfood-registry-reader
+    endpoint: 4taksDemoAcr
 
 jobs:
   - template: build/job-buildcontainerizedservice.yml

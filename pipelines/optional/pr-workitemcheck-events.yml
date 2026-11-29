@@ -1,0 +1,24 @@
+# Optional: create this pipeline only after configuring its webhook connection.
+trigger: none
+pr: none
+variables:
+  - template: ../config/var-pool.yml
+  - template: ../config/var-commonvariables.yml
+
+resources:
+  webhooks:
+    - webhook: fastfoodGitHubPrEdited
+      connection: FastfoodGitHubPREventsConnection
+      filters:
+        - path: action
+          value: edited
+        - path: repository.full_name
+          value: marc-mueller/FastFoodBetterTogether
+        - path: pull_request.state
+          value: open
+
+jobs:
+  - template: ../pullrequest/job-workitemcheck.yml
+    parameters:
+      pullRequestNumber: '${{ parameters.fastfoodGitHubPrEdited.number }}'
+      metadataOnly: 'true'

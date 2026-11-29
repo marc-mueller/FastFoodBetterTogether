@@ -2,7 +2,8 @@ name: cd-frontendkitchenmonitor
 parameters:
   - name: signatureVerification
     type: string
-    default: required
+    # Opt in after provisioning the dedicated signing connection and trust.
+    default: 'off'
     values: [required, off]
 trigger: none
 pr: none
@@ -23,10 +24,10 @@ resources:
   containers:
   - container: worker
     image: $(azureContainerRegistry)/fastfood-buildenv:$(NetCoreSdkVersion)
-    endpoint: fastfood-registry-reader
+    endpoint: 4taksDemoAcr
   - container: playwright
     image: $(azureContainerRegistry)/fastfood-buildenv-playwright:$(NetCoreSdkVersion)
-    endpoint: fastfood-registry-reader
+    endpoint: 4taksDemoAcr
 
 pool:
   vmImage: 'ubuntu-24.04'

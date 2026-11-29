@@ -11,40 +11,11 @@ parameters:
 variables:
   - template: config/var-pool.yml
   - template: config/var-commonvariables.yml
-resources:
-  webhooks:
-    - webhook: fastfoodGitHubPrEdited
-      connection: FastfoodGitHubPREventsConnection
-      filters:
-        - path: action
-          value: edited
-        - path: pull_request.state
-          value: open
-        - path: repository.full_name
-          value: marc-mueller/FastFoodBetterTogether
 jobs:
-  - job: workitemcheck
-    displayName: Validate linked Azure Boards work items
-    pool:
-      vmImage: ubuntu-24.04
-    steps:
-      - checkout: self
-      - task: GetGitHubToken@1
-        inputs:
-          gitHubConnection: '$(githubServiceConnection)'
-          variableName: GitHubToken
-      - bash: python3 pipelines/scripts/github-pr.py work-items
-        displayName: Check AB references and work item descriptions
-        env:
-          GITHUB_TOKEN: $(GitHubToken)
-          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-          FASTFOOD_CONTEXT: fastfood-wi-content-check
-          FASTFOOD_COMMIT: $(Build.SourceVersion)
-          ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
-            FASTFOOD_PR_NUMBER: $(System.PullRequest.PullRequestNumber)
-          ${{ elseif eq(variables['Build.Reason'], 'ResourceTrigger') }}:
-            FASTFOOD_PR_NUMBER: '${{ parameters.fastfoodGitHubPrEdited.number }}'
-            FASTFOOD_METADATA_ONLY: 'true'
-          ${{ else }}:
-            FASTFOOD_PR_NUMBER: ${{ parameters.pullRequestNumber }}
-            FASTFOOD_METADATA_ONLY: 'true'
+  - template: pullrequest/job-workitemcheck.yml
+    parameters:
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        pullRequestNumber: $(System.PullRequest.PullRequestNumber)
+      ${{ else }}:
+        pullRequestNumber: ${{ parameters.pullRequestNumber }}
+        metadataOnly: 'true'

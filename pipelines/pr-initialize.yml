@@ -32,7 +32,7 @@ resources:
   containers:
   - container: worker
     image: $(azureContainerRegistry)/fastfood-buildenv:$(NetCoreSdkVersion)
-    endpoint: fastfood-registry-reader
+    endpoint: 4taksDemoAcr
 
 variables:
   - template: config/var-pool.yml
